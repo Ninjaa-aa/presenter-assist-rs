@@ -29,6 +29,14 @@ impl Command {
         (Command::Quit, "<Control><Alt>q"),
     ];
 
+    /// The command's shortcut as people write it, if it has one.
+    pub fn key(self) -> Option<String> {
+        Self::SHORTCUTS
+            .iter()
+            .find(|(c, _)| *c == self)
+            .map(|(_, binding)| key_label(binding))
+    }
+
     /// The name used on the command line and between instances.
     pub fn name(self) -> &'static str {
         match self {
@@ -71,13 +79,27 @@ impl Command {
 /// GNOME's notation (`<Control><Alt>Return`) in the one global-hotkey reads
 /// on Windows and macOS (`control+alt+Enter`).
 pub fn hotkey_notation(binding: &str) -> String {
+    join_keys(binding, str::to_ascii_lowercase)
+}
+
+/// GNOME's notation as people write it: `Ctrl+Alt+Enter`.
+pub fn key_label(binding: &str) -> String {
+    join_keys(binding, |modifier| match modifier {
+        "Control" => "Ctrl".to_owned(),
+        other => other.to_owned(),
+    })
+}
+
+/// Splits `<Mod><Mod>key` and joins the parts with `+`, naming each modifier
+/// with `modifier` and the key in capitals (`Enter`, `Space`, `A`).
+fn join_keys(binding: &str, modifier: impl Fn(&str) -> String) -> String {
     let mut parts = Vec::new();
     let mut rest = binding;
     while let Some(after) = rest.strip_prefix('<') {
-        let Some((modifier, tail)) = after.split_once('>') else {
+        let Some((name, tail)) = after.split_once('>') else {
             break;
         };
-        parts.push(modifier.to_ascii_lowercase());
+        parts.push(modifier(name));
         rest = tail;
     }
     parts.push(match rest {

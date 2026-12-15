@@ -1,10 +1,11 @@
 //! The command line.
 
 use std::ffi::OsString;
+use std::fmt::Write;
 
 use pa_platform::Command;
 
-pub const USAGE: &str = "\
+const USAGE: &str = "\
 Presenter Assist: a private overlay for your own presentations and walkthroughs.
 
 Usage:
@@ -17,15 +18,22 @@ Usage:
   presenter-assist --help | --version
 
 Commands and their shortcuts:
-  explain   Ctrl+Alt+Enter     explain the screen
-  ask       Ctrl+Alt+A         type a question about the screen
-  ask-only  Ctrl+Alt+Shift+A   type a question without the screen
-  capture   Ctrl+Alt+C         capture now, ask about it next
-  extract   Ctrl+Alt+X         pull the text and data off the screen
-  click     Ctrl+Alt+Space     let the card take clicks, or not
-  card      Ctrl+Alt+H         hide or show the card
-  quit      Ctrl+Alt+Q         quit
 ";
+
+/// The help text, with the shortcut table built from [`Command::SHORTCUTS`].
+pub fn usage() -> String {
+    let mut text = USAGE.to_owned();
+    for (command, _) in Command::SHORTCUTS {
+        let key = command.key().unwrap_or_default();
+        let _ = writeln!(
+            text,
+            "  {:<8}  {key:<16}  {}",
+            command.name(),
+            command.description()
+        );
+    }
+    text
+}
 
 /// What this start of the program should do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,4 +71,22 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, Str
         ),
         _ => return Err(format!("unexpected arguments: {}", args.join(" "))),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_help_lists_every_shortcut() {
+        let help = usage();
+        for (command, _) in Command::SHORTCUTS {
+            let line = help
+                .lines()
+                .find(|l| l.trim_start().starts_with(&format!("{} ", command.name())))
+                .unwrap_or_else(|| panic!("no line for {}", command.name()));
+            assert!(line.contains(&command.key().unwrap()), "{line}");
+            assert!(line.ends_with(command.description()), "{line}");
+        }
+    }
 }

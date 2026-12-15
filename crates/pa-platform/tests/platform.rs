@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)] // Test code: a panic is the failure report.
 
 use pa_platform::Command;
-use pa_platform::command::hotkey_notation;
+use pa_platform::command::{hotkey_notation, key_label};
 
 #[test]
 fn every_command_round_trips_by_name() {
@@ -25,6 +25,14 @@ fn shortcuts_are_unique_and_avoid_gnome_defaults() {
         assert_ne!(b, "<control><alt>t");
         assert!(b.starts_with("<control><alt>"), "{b}");
     }
+}
+
+#[test]
+fn bindings_read_as_people_write_them() {
+    assert_eq!(key_label("<Control><Alt>Return"), "Ctrl+Alt+Enter");
+    assert_eq!(key_label("<Control><Alt><Shift>a"), "Ctrl+Alt+Shift+A");
+    assert_eq!(Command::Explain.key().as_deref(), Some("Ctrl+Alt+Enter"));
+    assert_eq!(Command::Show.key(), None);
 }
 
 #[test]

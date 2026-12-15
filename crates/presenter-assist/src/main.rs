@@ -34,7 +34,7 @@ fn main() -> ExitCode {
         Ok(Invocation::InstallShortcuts) => install_shortcuts(),
         Ok(Invocation::RemoveShortcuts) => remove_shortcuts(),
         Ok(Invocation::Help) => {
-            say(cli::USAGE);
+            say(&cli::usage());
             Ok(())
         }
         Ok(Invocation::Version) => {
@@ -42,7 +42,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         Err(e) => {
-            eprintln!("presenter-assist: {e}\n\n{}", cli::USAGE);
+            eprintln!("presenter-assist: {e}\n\n{}", cli::usage());
             return ExitCode::from(2);
         }
     };
@@ -294,7 +294,8 @@ fn run() -> Result {
             notes.extend(note.map(str::to_owned));
             let (overlay, effects) = OverlayState::new(platform);
             let mut status = format!(
-                "Ready. Ctrl+Alt+Enter explains the screen. Config: {}",
+                "Ready. {} explains the screen. Config: {}",
+                Command::Explain.key().unwrap_or_default(),
                 config_path.display()
             );
             for note in notes {
