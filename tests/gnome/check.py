@@ -195,7 +195,22 @@ PROMPT_OPEN = """Main.layoutManager.uiGroup.get_children()
 
 
 def capture():
-    """One frame of the monitor through Mutter's ScreenCast API: (width, RGB)."""
+    """One frame of the monitor through Mutter's ScreenCast API: (width, RGB).
+    A new stream right after GNOME Shell starts can stay silent, so a stream
+    that sends nothing is replaced once by a fresh session."""
+    try:
+        return record_frame()
+    except NoFrame as e:
+        print(f"check.py: {e}; starting a new screen cast session", file=sys.stderr)
+        return record_frame()
+
+
+class NoFrame(TimeoutError):
+    pass
+
+
+def record_frame():
+    """One screen cast session that records one frame of the monitor."""
     state = call("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig",
                  "org.gnome.Mutter.DisplayConfig", "GetCurrentState")
     connector = state[1][0][0][0]
@@ -234,7 +249,9 @@ def capture():
             shell_eval("global.stage.queue_redraw()")
             sample = sink.emit("try-pull-sample", Gst.SECOND // 2) or sample
         if sample is None:
-            raise TimeoutError("no frame from the screen cast")
+            message = pipeline.get_bus().pop_filtered(Gst.MessageType.ERROR)
+            detail = message.parse_error()[0].message if message else "no error reported"
+            raise NoFrame(f"no frame from the screen cast ({detail})")
         info = GstVideo.VideoInfo.new_from_caps(sample.get_caps())
         buffer = sample.get_buffer()
         ok, mapped = buffer.map(Gst.MapFlags.READ)
