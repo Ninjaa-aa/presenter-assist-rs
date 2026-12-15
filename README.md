@@ -27,7 +27,7 @@ interviews, exams, proctoring or assessment software, and won't take them.
 | Quit | Ctrl+Alt+Q | `presenter-assist quit` |
 
 A held capture shows as a thumbnail on the card. The next typed question
-uses it; Esc drops it. When the card takes clicks, every mode is also a
+uses it; pressing Esc in the question box drops it. When the card takes clicks, every mode is also a
 button.
 
 ## Hiding the overlay from screen shares
@@ -68,6 +68,19 @@ present and click Share. Later captures use that choice with no dialog.
 Run it again after changing monitors, or if the card asks you to.
 `presenter-assist --check-capture` takes one capture to test it.
 
+To keep the overlay out of screen shares, install
+[gnome-hide-from-capture](https://github.com/Ninjaa-aa/gnome-hide-from-capture)
+and add `presenter-assist` to its apps to hide, in its settings window
+(`gnome-extensions prefs hide-from-capture@ninjaa-aa.github.io`) or with:
+
+```sh
+gsettings --schemadir ~/.local/share/gnome-shell/extensions/hide-from-capture@ninjaa-aa.github.io/schemas \
+    set org.gnome.shell.extensions.hide-from-capture hidden-apps "['presenter-assist']"
+```
+
+Then start Presenter Assist again. At start it asks the extension whether
+it is on the list; if not, the card says it isn't hidden and why.
+
 To remove it: `scripts/install-linux.sh --remove`. That also removes the
 shortcuts.
 
@@ -75,8 +88,9 @@ shortcuts.
 
 Build with `cargo build --release --locked` and run
 `target/release/presenter-assist`. The shortcuts are registered while it
-runs. On macOS, allow Screen Recording the first time. Installers aren't
-made yet.
+runs. On macOS, allow Screen Recording the first time. On Windows the app
+opens no console, and commands from the command line (`presenter-assist
+explain`) aren't supported; use the shortcuts. Installers aren't made yet.
 
 ## Set up a model
 

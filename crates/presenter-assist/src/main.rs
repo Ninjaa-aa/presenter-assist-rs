@@ -3,6 +3,9 @@
 //! the text off the screen, and stays out of screen shares where the
 //! platform allows.
 
+// No console window on Windows: the overlay is its only window.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 mod app;
 mod card;
 mod cli;
@@ -10,7 +13,6 @@ mod thumbnail;
 mod worker;
 
 use std::process::ExitCode;
-use std::sync::Arc;
 
 use eframe::egui;
 use pa_core::{Config, OverlayState, Platform};
@@ -70,7 +72,10 @@ fn wayland() -> bool {
 
 fn forward(command: Command) -> Result {
     let dir = instance::runtime_dir(store()?.dir());
-    instance::send(&dir, command).map_err(|_| "Presenter Assist is not running.".to_owned())
+    instance::send(&dir, command).map_err(|e| match e.kind() {
+        std::io::ErrorKind::Unsupported => e.to_string(),
+        _ => "Presenter Assist is not running.".to_owned(),
+    })
 }
 
 #[cfg(target_os = "linux")]
@@ -138,39 +143,99 @@ fn remove_shortcuts() -> Result {
     install_shortcuts()
 }
 
+/// What gnome-hide-from-capture does for this app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Extension {
+    /// Not running, or Mutter lacks the patch (then it isn't exported).
+    Missing,
+    /// Running, but presenter-assist isn't on its list of apps to hide.
+    #[cfg_attr(
+        all(not(target_os = "linux"), not(test)),
+        expect(dead_code, reason = "only GNOME has the extension")
+    )]
+    NotListed,
+    Hiding,
+}
+
 /// What the platform offers, and a note when the overlay can't be hidden
-/// although the config asks for it.
-fn platform(config: &Config, prompt: bool) -> (Platform, Option<&'static str>) {
-    let protects = cfg!(any(windows, target_os = "macos")) && config.hidden_from_capture;
-    let linux = cfg!(target_os = "linux");
-    let hidden = linux && config.hidden_from_capture && prompt;
-    let note = (linux && config.hidden_from_capture && !prompt).then_some(
-        "Not hidden from screen shares: the GNOME extension gnome-hide-from-capture is not running.",
-    );
+/// although the config asks for it. `excluded`: Windows or macOS agreed to
+/// leave the window out of captures.
+fn platform(
+    linux: bool,
+    wants_hidden: bool,
+    extension: Extension,
+    excluded: bool,
+) -> (Platform, Option<&'static str>) {
+    let hidden = linux && wants_hidden && extension == Extension::Hiding;
+    let note = match (linux && wants_hidden, extension) {
+        (true, Extension::Missing) => Some(
+            "Not hidden from screen shares: the GNOME extension gnome-hide-from-capture is not running.",
+        ),
+        (true, Extension::NotListed) => Some(
+            "Not hidden from screen shares: add presenter-assist to gnome-hide-from-capture's apps to hide, then restart Presenter Assist.",
+        ),
+        _ => None,
+    };
     let platform = Platform {
-        protects_window: protects,
+        protects_window: !linux && excluded,
         hidden_by_desktop: hidden,
-        private_prompt: prompt,
+        // The extension opens the prompt only for apps it hides.
+        private_prompt: hidden,
     };
     (platform, note)
 }
 
+/// Finds the extension and, when it hides this app, its private prompt.
 #[cfg(target_os = "linux")]
-fn private_prompt() -> Option<Prompt> {
-    let prompt = pa_platform::prompt::PrivatePrompt::connect()?;
-    Some(Arc::new(move || {
+fn extension() -> (Extension, Option<Prompt>) {
+    let Some(prompt) = pa_platform::prompt::PrivatePrompt::connect() else {
+        return (Extension::Missing, None);
+    };
+    match prompt.hides(APP_ID) {
+        Ok(true) => {}
+        Ok(false) => return (Extension::NotListed, None),
+        Err(e) => {
+            eprintln!("presenter-assist: {e}");
+            return (Extension::Missing, None);
+        }
+    }
+    let ask: Prompt = std::sync::Arc::new(move || {
         prompt
             .ask(
                 "Presenter Assist",
                 "Type your question, Enter to send, Esc to cancel",
             )
             .map_err(|e| e.to_string())
-    }))
+    });
+    (Extension::Hiding, Some(ask))
 }
 
 #[cfg(not(target_os = "linux"))]
-fn private_prompt() -> Option<Prompt> {
-    None
+fn extension() -> (Extension, Option<Prompt>) {
+    (Extension::Missing, None)
+}
+
+/// Asks Windows or macOS to keep the window out of captures, when the
+/// config wants it. A failure becomes a note on the card.
+fn exclude_from_capture(
+    window: Option<&pa_platform::OverlayWindow>,
+    wants_hidden: bool,
+    notes: &mut Vec<String>,
+) -> bool {
+    if cfg!(target_os = "linux") || !wants_hidden {
+        return false;
+    }
+    match window.map(pa_platform::OverlayWindow::exclude_from_capture) {
+        Some(Ok(())) => true,
+        Some(Err(e)) => {
+            notes.push(format!("Not hidden from screen shares: {e}"));
+            false
+        }
+        None => {
+            notes.push("Not hidden from screen shares: the window could not be prepared.".into());
+            false
+        }
+    }
 }
 
 fn run() -> Result {
@@ -178,7 +243,7 @@ fn run() -> Result {
     let dir = instance::runtime_dir(store.dir());
     let Some(claim) = instance::claim(&dir).map_err(|e| format!("could not start: {e}"))? else {
         // Already running: bring the card back instead.
-        return instance::send(&dir, Command::Show).map_err(|e| e.to_string());
+        return instance::send_to_starting(&dir, Command::Show).map_err(|e| e.to_string());
     };
     if cfg!(target_os = "linux") && std::env::var_os("DISPLAY").is_none() {
         return Err("Presenter Assist draws its window through X11 (XWayland on GNOME), and DISPLAY is not set.".into());
@@ -186,22 +251,13 @@ fn run() -> Result {
 
     let loaded = store.load_config();
     let (config, mut notes) = Config::resolve(loaded.raw, |name| std::env::var(name).ok());
-    let prompt = private_prompt();
-    let (platform, note) = platform(&config, prompt.is_some());
-    notes.extend(note.map(str::to_owned));
+    let wants_hidden = config.hidden_from_capture;
+    let (extension, prompt) = extension();
     let model = pa_providers::client_for(&config);
     if let Err(e) = &model {
         notes.push(e.to_string());
     }
-    let (overlay, effects) = OverlayState::new(platform);
-    let mut status = format!(
-        "Ready. Ctrl+Alt+Enter explains the screen. Config: {}",
-        loaded.path.display()
-    );
-    for note in notes {
-        status.push_str("\n\n");
-        status.push_str(&note);
-    }
+    let config_path = loaded.path;
     let capture = pa_capture::for_session(store, wayland());
 
     let viewport = egui::ViewportBuilder::default()
@@ -232,6 +288,19 @@ fn run() -> Result {
                     None
                 }
             };
+            let excluded = exclude_from_capture(window.as_ref(), wants_hidden, &mut notes);
+            let linux = cfg!(target_os = "linux");
+            let (platform, note) = platform(linux, wants_hidden, extension, excluded);
+            notes.extend(note.map(str::to_owned));
+            let (overlay, effects) = OverlayState::new(platform);
+            let mut status = format!(
+                "Ready. Ctrl+Alt+Enter explains the screen. Config: {}",
+                config_path.display()
+            );
+            for note in notes {
+                status.push_str("\n\n");
+                status.push_str(&note);
+            }
             let wake = ctx.clone();
             let (worker, events) = Worker::spawn(capture, model, move || wake.request_repaint())?;
             let (app, sender) = OverlayApp::new(
@@ -294,5 +363,41 @@ impl eframe::App for Holder {
     }
     fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
         eframe::App::clear_color(&self.app, visuals)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Extension, platform};
+
+    #[test]
+    fn linux_counts_as_hidden_only_when_the_extension_lists_the_app() {
+        let (p, note) = platform(true, true, Extension::Hiding, false);
+        assert!(p.hidden_by_desktop && p.private_prompt && !p.protects_window);
+        assert_eq!(note, None);
+
+        let (p, note) = platform(true, true, Extension::NotListed, false);
+        assert!(!p.hidden_by_desktop && !p.private_prompt);
+        assert!(note.is_some_and(|n| n.contains("add presenter-assist")));
+
+        let (p, note) = platform(true, true, Extension::Missing, false);
+        assert!(!p.hidden_by_desktop && !p.private_prompt);
+        assert!(note.is_some_and(|n| n.contains("not running")));
+    }
+
+    #[test]
+    fn hiding_turned_off_needs_no_note() {
+        let (p, note) = platform(true, false, Extension::Hiding, false);
+        assert!(!p.hidden_by_desktop && !p.private_prompt);
+        assert_eq!(note, None);
+    }
+
+    #[test]
+    fn windows_and_macos_are_hidden_only_when_the_system_agreed() {
+        let (p, note) = platform(false, true, Extension::Missing, true);
+        assert!(p.protects_window && !p.hidden_by_desktop);
+        assert_eq!(note, None);
+        let (p, _) = platform(false, true, Extension::Missing, false);
+        assert!(!p.protects_window);
     }
 }

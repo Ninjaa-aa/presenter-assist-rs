@@ -54,9 +54,9 @@ project and is open to change. Research behind them is in
   `set_cursor_hittest(false)`). Mutter picks X11 windows by that region, so
   pointer events reach the window behind. The test checks it with reactive
   picking, as real clicks use.
-- **No hover to make the card clickable on Linux.** With an empty input
-  region the window gets no pointer motion, so it can't notice the pointer
-  arriving. Ctrl+Alt+Space switches click modes instead.
+- **No hover to make the card clickable.** With an empty input region the
+  window gets no pointer motion, so it can't notice the pointer arriving.
+  Ctrl+Alt+Space switches click modes instead, the same on every system.
 - **WM class `presenter-assist`**, so gnome-hide-from-capture's list entry
   and the desktop file (`StartupWMClass=presenter-assist`) both match.
 
@@ -67,8 +67,14 @@ project and is open to change. Research behind them is in
   capture through ScreenCaptureKit can still see such windows, and Apple
   gives no public replacement. The README says so.
 - **GNOME:** the app can't hide itself; gnome-hide-from-capture does, for
-  windows whose WM class is on its list. When its D-Bus service isn't
-  running, the card says the overlay is not hidden.
+  windows whose WM class is on its list. At start the app asks the
+  extension's `Hides("presenter-assist")`. It counts itself hidden only
+  when the answer is yes; otherwise the card says it isn't hidden and
+  why (extension not running, or the app not on its list, which starts
+  empty), and typing falls back to the card.
+- **Windows and macOS:** the window is excluded only when
+  `hiddenFromCapture` is on, and counts as hidden only if the system call
+  succeeded; a failure shows on the card.
 - **`hiddenFromCapture` defaults to true.** A presenter who installs this
   wants the overlay kept out of shares; turning it off is the exception.
 

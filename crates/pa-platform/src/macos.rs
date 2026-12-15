@@ -10,9 +10,9 @@ use objc2_app_kit::{NSView, NSWindowSharingType};
 
 use crate::PlatformError;
 
-pub fn prepare(ns_view: NonNull<c_void>) -> Result<(), PlatformError> {
-    // SAFETY: `ns_view` is the live NSView winit created; this runs on the
-    // main thread, inside eframe's setup.
+pub fn exclude_from_capture(ns_view: NonNull<c_void>) -> Result<(), PlatformError> {
+    // SAFETY: `ns_view` is the live NSView winit created, used on the main
+    // thread that owns it.
     let view: &NSView = unsafe { ns_view.cast().as_ref() };
     let window = view
         .window()

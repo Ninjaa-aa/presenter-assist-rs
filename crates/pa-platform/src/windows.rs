@@ -16,17 +16,18 @@ fn hwnd(raw: isize) -> HWND {
     raw as HWND
 }
 
-pub fn prepare(raw: isize) -> Result<(), PlatformError> {
-    // SAFETY: `raw` is the live top-level window winit created for us.
-    unsafe {
-        if SetWindowDisplayAffinity(hwnd(raw), WDA_EXCLUDEFROMCAPTURE) == 0 {
-            return Err(PlatformError::new(
-                "capture protection",
-                std::io::Error::last_os_error(),
-            ));
-        }
-    }
+pub fn prepare(raw: isize) {
     set_ex_style(raw, (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize, true);
+}
+
+pub fn exclude_from_capture(raw: isize) -> Result<(), PlatformError> {
+    // SAFETY: `raw` is the live top-level window winit created for us.
+    if unsafe { SetWindowDisplayAffinity(hwnd(raw), WDA_EXCLUDEFROMCAPTURE) } == 0 {
+        return Err(PlatformError::new(
+            "capture protection",
+            std::io::Error::last_os_error(),
+        ));
+    }
     Ok(())
 }
 

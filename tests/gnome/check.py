@@ -36,6 +36,9 @@ HIDDEN = 1
 TIMEOUT_S = 30
 MOCK_ANSWER = "Mock answer from the test server."
 KEY_RETURN = 0xFF0D
+KEY_ESCAPE = 0xFF1B
+EXTENSION_SCHEMAS = os.path.expanduser(
+    "~/.local/share/gnome-shell/extensions/hide-from-capture@ninjaa-aa.github.io/schemas")
 
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 
@@ -417,6 +420,28 @@ def main(mode):
             code = None
         check("the overlay quits cleanly", code == 0, f"exit {code}")
         check("a command with no overlay running fails", run_command(env, "explain").returncode != 0)
+
+        if patched:
+            # The extension runs, but its list is empty: the overlay must not
+            # believe it is hidden, and typing must use the card.
+            subprocess.run(["gsettings", "set", "org.gnome.shell.extensions.hide-from-capture",
+                            "hidden-apps", "[]"], check=True,
+                           env={**os.environ, "GSETTINGS_SCHEMA_DIR": EXTENSION_SCHEMAS})
+            overlay = subprocess.Popen([BINARY], env=env, stderr=subprocess.PIPE, text=True)
+            wait_for("the overlay window", overlay_state)
+            time.sleep(1)
+            state = overlay_state()
+            frame = capture()
+            check("not on the extension's list, the overlay is not excluded", state[2] != HIDDEN, str(state))
+            check("not on the extension's list, the overlay shows in the cast",
+                  differing(frame, baseline) > 0.01, f"{differing(frame, baseline):.3f} differ")
+            run_command(env, "ask")
+            wait_for("the card's typing box to take focus", lambda: focus() == WM_CLASS)
+            check("not on the extension's list, typing uses the card", not shell_eval(PROMPT_OPEN))
+            press_keys([KEY_ESCAPE])
+            wait_for("the focus to come back", lambda: focus() == PRESENTED, 5)
+            run_command(env, "quit")
+            overlay.wait(TIMEOUT_S)
     finally:
         if overlay and overlay.poll() is None:
             overlay.terminate()

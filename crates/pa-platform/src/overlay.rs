@@ -11,12 +11,12 @@ pub struct OverlayWindow {
     x11: crate::x11_window::X11Window,
     #[cfg(windows)]
     hwnd: isize,
+    #[cfg(target_os = "macos")]
+    ns_view: std::ptr::NonNull<std::ffi::c_void>,
 }
 
 impl OverlayWindow {
-    /// Keeps the window out of the keyboard focus and the window lists, and
-    /// on Windows and macOS out of screen captures. On Linux, staying out of
-    /// shares is the GNOME extension's job.
+    /// Keeps the window out of the keyboard focus and the window lists.
     pub fn prepare(target: &impl HasWindowHandle) -> Result<Self, PlatformError> {
         let handle = target
             .window_handle()
@@ -30,14 +30,11 @@ impl OverlayWindow {
             RawWindowHandle::Xcb(h) => Self::linux(h.window.get()),
             #[cfg(windows)]
             RawWindowHandle::Win32(h) => {
-                crate::windows::prepare(h.hwnd.get())?;
+                crate::windows::prepare(h.hwnd.get());
                 Ok(Self { hwnd: h.hwnd.get() })
             }
             #[cfg(target_os = "macos")]
-            RawWindowHandle::AppKit(h) => {
-                crate::macos::prepare(h.ns_view)?;
-                Ok(Self {})
-            }
+            RawWindowHandle::AppKit(h) => Ok(Self { ns_view: h.ns_view }),
             other => Err(PlatformError::new(
                 "window handle",
                 format!("unsupported window system: {other:?}"),
@@ -50,6 +47,20 @@ impl OverlayWindow {
         let x11 = crate::x11_window::X11Window::new(window)?;
         x11.harden()?;
         Ok(Self { x11 })
+    }
+
+    /// Asks Windows or macOS to leave the window out of screen captures. On
+    /// Linux that is gnome-hide-from-capture's job, so this fails there.
+    pub fn exclude_from_capture(&self) -> Result<(), PlatformError> {
+        #[cfg(windows)]
+        return crate::windows::exclude_from_capture(self.hwnd);
+        #[cfg(target_os = "macos")]
+        return crate::macos::exclude_from_capture(self.ns_view);
+        #[cfg(not(any(windows, target_os = "macos")))]
+        Err(PlatformError::new(
+            "capture protection",
+            "on Linux, gnome-hide-from-capture hides the window",
+        ))
     }
 
     /// Call just before showing the window again: on X11 the window manager
