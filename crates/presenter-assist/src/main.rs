@@ -148,7 +148,6 @@ fn platform(config: &Config, prompt: bool) -> (Platform, Option<&'static str>) {
         "Not hidden from screen shares: the GNOME extension gnome-hide-from-capture is not running.",
     );
     let platform = Platform {
-        can_hover: false,
         protects_window: protects,
         hidden_by_desktop: hidden,
         private_prompt: prompt,

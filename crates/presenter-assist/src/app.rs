@@ -115,7 +115,6 @@ impl OverlayApp {
                 Effect::SetClickThrough(through) => {
                     ctx.send_viewport_cmd(ViewportCommand::MousePassthrough(through))
                 }
-                Effect::ShowCard(_) => {}
                 Effect::HideWindow => ctx.send_viewport_cmd(ViewportCommand::Visible(false)),
                 Effect::ShowWindowInactive => self.show(ctx),
                 Effect::Start {
@@ -152,11 +151,22 @@ impl OverlayApp {
     fn run(&mut self, ctx: &egui::Context, job: Job, step_aside: bool) {
         if step_aside {
             ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+            // The window comes back after the screen is read, not when a
+            // keyboard hand-back ends.
+            self.reshow_at = None;
             self.stepped_aside = true;
             self.pending = Some((Instant::now() + STEP_ASIDE, job));
             ctx.request_repaint_after(STEP_ASIDE);
         } else {
             self.worker.run(job);
+        }
+    }
+
+    /// Shows the window again after a step aside or a keyboard hand-back,
+    /// unless it was hidden on purpose meanwhile.
+    fn reshow(&self, ctx: &egui::Context) {
+        if self.overlay.shown() {
+            self.show(ctx);
         }
     }
 
@@ -235,7 +245,7 @@ impl OverlayApp {
         if let Some(due) = self.reshow_at {
             if Instant::now() >= due {
                 self.reshow_at = None;
-                self.show(ctx);
+                self.reshow(ctx);
             } else {
                 ctx.request_repaint_after(due.saturating_duration_since(Instant::now()));
             }
@@ -244,7 +254,7 @@ impl OverlayApp {
             match event {
                 Event::ScreenRead => {
                     if std::mem::take(&mut self.stepped_aside) {
-                        self.show(ctx);
+                        self.reshow(ctx);
                     }
                     if self.overlay.is_busy() {
                         self.status = "Thinking...".into();

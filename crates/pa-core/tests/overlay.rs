@@ -1,4 +1,4 @@
-use pa_core::overlay::{LOCKED_CLICK_NOTE, NO_PROMPT_NOTE};
+use pa_core::overlay::{BUSY_NOTE, LOCKED_CLICK_NOTE, NO_PROMPT_NOTE};
 use pa_core::{CoreError, Effect, Input, Jpeg, OverlayState, Platform, RequestKind};
 
 fn linux() -> Platform {
@@ -15,7 +15,6 @@ fn linux_hidden(private_prompt: bool) -> Platform {
 
 fn windows() -> Platform {
     Platform {
-        can_hover: true,
         protects_window: true,
         ..Platform::default()
     }
@@ -50,8 +49,8 @@ fn start_modes() {
     assert_eq!(e, vec![Effect::SetClickThrough(true)]);
 
     let (s, e) = OverlayState::new(windows());
-    assert!(!s.is_interactive());
-    assert_eq!(e, vec![Effect::SetClickThrough(true)]);
+    assert!(s.is_interactive());
+    assert_eq!(e, vec![Effect::SetClickThrough(false)]);
 }
 
 #[test]
@@ -102,9 +101,10 @@ fn locked_overlay_never_takes_clicks_or_remaps_the_window() {
         vec![Effect::Status(LOCKED_CLICK_NOTE.into())]
     );
     assert!(!s.is_interactive());
-    assert_eq!(s.on(Input::ToggleCard), vec![Effect::ShowCard(false)]);
-    assert_eq!(s.on(Input::ToggleCard), vec![Effect::ShowCard(true)]);
-    assert!(s.on(Input::Hover(true)).is_empty());
+    assert!(s.on(Input::ToggleCard).is_empty());
+    assert!(!s.card_visible() && !s.shown());
+    assert!(s.on(Input::ToggleCard).is_empty());
+    assert!(s.shown());
 }
 
 #[test]
@@ -147,10 +147,8 @@ fn card_typing_takes_clicks_then_gives_them_back() {
         e,
         vec![Effect::SetClickThrough(false), Effect::OpenTypingBox]
     );
-    assert!(
-        s.on(Input::Hover(false)).is_empty(),
-        "hover must not drop clicks while typing"
-    );
+    s.on(Input::ToggleClick);
+    assert!(!s.is_interactive());
     let e = s.on(Input::Typed("  hello  ".into()));
     assert_eq!(
         e[..2],
@@ -257,18 +255,68 @@ fn failed_capture_reports_and_frees_the_overlay() {
 }
 
 #[test]
-fn hover_toggles_click_through_only_where_supported() {
-    let (mut s, _) = OverlayState::new(windows());
-    assert_eq!(
-        s.on(Input::Hover(true)),
-        vec![Effect::SetClickThrough(false)]
-    );
-    assert_eq!(
-        s.on(Input::Hover(false)),
-        vec![Effect::SetClickThrough(true)]
-    );
+fn typing_is_refused_while_busy_and_says_why() {
     let (mut s, _) = OverlayState::new(linux());
-    assert!(s.on(Input::Hover(true)).is_empty());
+    s.on(Input::HoldCapture);
+    assert_eq!(
+        s.on(Input::OpenTyping { about_screen: true }),
+        vec![Effect::Status(BUSY_NOTE.into())]
+    );
+    assert!(!s.is_typing());
+}
+
+#[test]
+fn a_question_typed_while_busy_is_not_lost_silently() {
+    // The private prompt is already open when a shortcut starts a request.
+    let (mut s, _) = OverlayState::new(linux_hidden(true));
+    s.on(Input::OpenTyping { about_screen: true });
+    assert_eq!(starts(&s.on(Input::Request(RequestKind::Explain))).len(), 1);
+    let e = s.on(Input::Typed("Why?".into()));
+    assert!(starts(&e).is_empty());
+    assert_eq!(e, vec![Effect::Status(BUSY_NOTE.into())]);
+    assert!(!s.is_typing());
+}
+
+#[test]
+fn hiding_the_window_closes_the_typing_box() {
+    // Shown again, the window couldn't take the keyboard back.
+    let (mut s, _) = OverlayState::new(linux());
+    s.on(Input::OpenTyping { about_screen: true });
+    let e = s.on(Input::ToggleCard);
+    assert_eq!(
+        e,
+        vec![
+            Effect::CloseTypingBox,
+            Effect::SetClickThrough(false),
+            Effect::HideWindow
+        ]
+    );
+    assert!(!s.is_typing() && !s.shown());
+}
+
+#[test]
+fn a_request_closes_the_typing_box_before_stepping_aside() {
+    let (mut s, _) = OverlayState::new(linux());
+    s.on(Input::OpenTyping { about_screen: true });
+    let e = s.on(Input::Request(RequestKind::Explain));
+    assert_eq!(e[0], Effect::CloseTypingBox);
+    assert_eq!(starts(&e), vec![(RequestKind::Explain, None, true)]);
+    assert!(!s.is_typing());
+
+    let (mut s, _) = OverlayState::new(linux());
+    s.on(Input::OpenTyping { about_screen: true });
+    let e = s.on(Input::HoldCapture);
+    assert_eq!(e[0], Effect::CloseTypingBox);
+    assert!(e.contains(&Effect::Capture { step_aside: true }));
+}
+
+#[test]
+fn the_private_prompt_stays_open_during_a_request() {
+    let (mut s, _) = OverlayState::new(linux_hidden(true));
+    s.on(Input::OpenTyping { about_screen: true });
+    let e = s.on(Input::Request(RequestKind::Explain));
+    assert!(!e.contains(&Effect::CloseTypingBox));
+    assert!(s.is_typing());
 }
 
 #[test]

@@ -8,8 +8,6 @@ use crate::request::{ImageSource, RequestKind, clean_question};
 /// What the platform can do, decided by the app at start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Platform {
-    /// Hovering the card can make it clickable (Windows, macOS).
-    pub can_hover: bool,
     /// The window is left out of captures by the system (Windows, macOS).
     pub protects_window: bool,
     /// Linux: the overlay is hidden by gnome-hide-from-capture, so it must
@@ -25,7 +23,6 @@ pub struct Platform {
 pub enum Input {
     ToggleClick,
     ToggleCard,
-    Hover(bool),
     /// A request that needs no typing: explain or extract.
     Request(RequestKind),
     /// Capture the screen now and hold it for the next typed question.
@@ -49,8 +46,6 @@ pub enum Input {
 pub enum Effect {
     /// Let clicks pass through the window (`true`) or let it take them.
     SetClickThrough(bool),
-    /// Show or hide the card inside the window (the window stays mapped).
-    ShowCard(bool),
     HideWindow,
     /// Show the window again without giving it focus.
     ShowWindowInactive,
@@ -93,14 +88,15 @@ pub struct OverlayState {
 
 pub const LOCKED_CLICK_NOTE: &str =
     "Click mode stays off while the overlay is hidden from capture. Use the shortcuts.";
+pub const BUSY_NOTE: &str = "Still working on the last request. Ask again when its answer shows.";
 pub const NO_PROMPT_NOTE: &str = "Typing while hidden from capture needs the GNOME extension's private prompt. Update gnome-hide-from-capture, or turn hiddenFromCapture off.";
 
 impl OverlayState {
     /// The starting state and the effects that set the window up.
     pub fn new(platform: Platform) -> (Self, Vec<Effect>) {
-        // Without hover, the card starts clickable so it can be used at all;
-        // a hidden overlay never takes clicks.
-        let interactive = !platform.can_hover && !platform.hidden_by_desktop;
+        // The card starts clickable so its buttons work; a hidden overlay
+        // never takes clicks.
+        let interactive = !platform.hidden_by_desktop;
         let state = Self {
             platform,
             interactive,
@@ -150,8 +146,6 @@ impl OverlayState {
             "Typing: Enter sends, Esc closes"
         } else if self.interactive {
             "Interactive: the overlay takes clicks (Ctrl+Alt+Space to release)"
-        } else if self.platform.can_hover {
-            "Passive: clicks go to your screen (hover the card to click it)"
         } else {
             "Passive: clicks go to your screen"
         }
@@ -170,29 +164,21 @@ impl OverlayState {
         match input {
             Input::ToggleClick => self.toggle_click(),
             Input::ToggleCard => self.toggle_card(),
-            Input::Hover(inside) => {
-                if self.platform.can_hover
-                    && !self.interactive
-                    && !self.is_locked()
-                    && self.typing.is_none()
-                {
-                    vec![Effect::SetClickThrough(!inside)]
-                } else {
-                    vec![]
-                }
-            }
             Input::Request(kind) => self.start(kind),
             Input::HoldCapture => {
+                // A repeated press during a request is ignored.
                 if self.busy {
                     return vec![];
                 }
+                let mut effects = self.close_card_typing();
                 self.busy = true;
-                vec![
+                effects.extend([
                     Effect::Status("Capturing the screen...".into()),
                     Effect::Capture {
                         step_aside: self.step_aside(),
                     },
-                ]
+                ]);
+                effects
             }
             Input::OpenTyping { about_screen } => self.open_typing(about_screen),
             Input::Typed(text) => self.typed(&text),
@@ -243,16 +229,18 @@ impl OverlayState {
         // give it focus, which would make the presented app look inactive.
         if self.is_locked() {
             self.card_visible = !self.card_visible;
-            return vec![Effect::ShowCard(self.card_visible)];
+            return vec![];
         }
         self.window_visible = !self.window_visible;
-        vec![if self.window_visible {
-            Effect::ShowWindowInactive
-        } else {
-            Effect::HideWindow
-        }]
+        if self.window_visible {
+            return vec![Effect::ShowWindowInactive];
+        }
+        let mut effects = self.close_card_typing();
+        effects.push(Effect::HideWindow);
+        effects
     }
 
+    /// Starts a request. A repeated press during a request is ignored.
     fn start(&mut self, kind: RequestKind) -> Vec<Effect> {
         if self.busy {
             return vec![];
@@ -264,6 +252,7 @@ impl OverlayState {
             },
             _ => None,
         };
+        let mut effects = self.close_card_typing();
         self.busy = true;
         let fresh = kind.image_source() == ImageSource::Fresh;
         let status = if fresh {
@@ -272,29 +261,30 @@ impl OverlayState {
             "Thinking..."
         };
         let step_aside = fresh && self.step_aside();
-        vec![
+        effects.extend([
             Effect::Status(status.into()),
             Effect::Start {
                 kind,
                 image,
                 step_aside,
             },
-        ]
+        ]);
+        effects
     }
 
     fn open_typing(&mut self, about_screen: bool) -> Vec<Effect> {
         if self.typing.is_some() {
             return vec![];
         }
+        if self.busy {
+            return vec![Effect::Status(BUSY_NOTE.into())];
+        }
         if self.is_locked() && !self.platform.private_prompt {
             return vec![Effect::Status(NO_PROMPT_NOTE.into())];
         }
         self.typing = Some(Typing { about_screen });
+        self.card_visible = true;
         let mut effects = Vec::new();
-        if !self.card_visible {
-            self.card_visible = true;
-            effects.push(Effect::ShowCard(true));
-        }
         if self.is_locked() {
             effects.push(Effect::PrivatePrompt);
         } else {
@@ -305,6 +295,16 @@ impl OverlayState {
             effects.extend([Effect::SetClickThrough(false), Effect::OpenTypingBox]);
         }
         effects
+    }
+
+    /// Closes the card's text box before the window hides: shown again, the
+    /// window couldn't take the keyboard back. The private prompt is
+    /// GNOME Shell's and stays open.
+    fn close_card_typing(&mut self) -> Vec<Effect> {
+        if self.is_locked() {
+            return vec![];
+        }
+        self.close_typing()
     }
 
     fn close_typing(&mut self) -> Vec<Effect> {
@@ -324,6 +324,10 @@ impl OverlayState {
         let mut effects = self.close_typing();
         let question = clean_question(text);
         if question.is_empty() {
+            return effects;
+        }
+        if self.busy {
+            effects.push(Effect::Status(BUSY_NOTE.into()));
             return effects;
         }
         let kind = match (typing.about_screen, self.held.is_some()) {
