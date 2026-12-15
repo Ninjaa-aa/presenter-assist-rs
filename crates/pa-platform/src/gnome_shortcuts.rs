@@ -17,7 +17,9 @@ fn path(command: Command) -> String {
 }
 
 /// Whether a custom-shortcut path is one [`install`] writes. Only exact
-/// paths count: other apps' entries may start with the same name.
+/// paths count: other apps' entries may start with the same name. A command
+/// that is ever retired must stay matched here, so that installing or
+/// removing still cleans up its old shortcut.
 pub fn is_ours(path: &str) -> bool {
     Command::SHORTCUTS
         .iter()
