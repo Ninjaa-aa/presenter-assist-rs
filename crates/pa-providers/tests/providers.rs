@@ -220,11 +220,10 @@ fn a_busy_model_is_asked_once_more() {
     ]);
     let client = Gemini::new(http(), &server.url, Secret::new("k"), "m".into());
     assert_eq!(ask(&client, None).unwrap(), "ok");
-    assert_eq!(
-        server.request().body,
-        server.request().body,
-        "the same request twice"
-    );
+    let (first, second) = (server.request(), server.request());
+    assert_eq!(first.path, second.path);
+    assert_eq!(first.body, second.body);
+    assert_eq!(second.header("x-goog-api-key"), Some("k"));
 
     // Anthropic says "overloaded" with 529.
     let server = MockServer::sequence(&[
@@ -245,6 +244,26 @@ fn a_busy_model_is_asked_once_more() {
 fn a_model_that_stays_busy_says_so() {
     let server = MockServer::sequence(&[(503, BUSY), (503, BUSY)]);
     let client = Gemini::new(http(), &server.url, Secret::new("k"), "m".into());
+    assert_eq!(
+        ask(&client, None),
+        Err(CoreError::Http(
+            "This model is currently experiencing high demand.".into()
+        ))
+    );
+}
+
+#[test]
+fn a_retry_never_runs_past_the_timeout() {
+    // The busy answer takes 1.5 s of a 2 s limit: a retry after the 1 s
+    // pause would end after the limit, so the error shows instead. The
+    // server answers once; a retry would find nothing listening.
+    let server = MockServer::start(503, BUSY, Duration::from_millis(1500));
+    let client = Gemini::new(
+        Http::new(Duration::from_secs(2)),
+        &server.url,
+        Secret::new("k"),
+        "m".into(),
+    );
     assert_eq!(
         ask(&client, None),
         Err(CoreError::Http(

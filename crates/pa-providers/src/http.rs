@@ -1,7 +1,7 @@
 //! The one place requests are sent: JSON in, JSON out, one timeout, and error
 //! messages taken from the response body when the server gives one.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pa_core::CoreError;
 use serde_json::Value;
@@ -35,18 +35,21 @@ impl Http {
 
     /// POSTs `body` to `url` with `headers` and returns the JSON response.
     /// A model that is busy for the moment (503, or Anthropic's 529) is
-    /// asked once more after a second.
+    /// asked once more after a second, within the same overall timeout.
     pub fn post_json(
         &self,
         url: &str,
         headers: &[(&str, &str)],
         body: &Value,
     ) -> Result<Value, CoreError> {
+        let start = Instant::now();
         let body = body.to_string();
-        let (mut status, mut text) = self.send(url, headers, &body)?;
-        if BUSY.contains(&status.as_u16()) {
+        let (mut status, mut text) = self.send(url, headers, &body, self.timeout)?;
+        if BUSY.contains(&status.as_u16())
+            && let Some(left) = self.timeout.checked_sub(start.elapsed() + BUSY_RETRY)
+        {
             std::thread::sleep(BUSY_RETRY);
-            (status, text) = self.send(url, headers, &body)?;
+            (status, text) = self.send(url, headers, &body, left)?;
         }
         let json: Option<Value> = serde_json::from_str(&text).ok();
         if !status.is_success() {
@@ -73,10 +76,14 @@ impl Http {
         url: &str,
         headers: &[(&str, &str)],
         body: &str,
+        timeout: Duration,
     ) -> Result<(ureq::http::StatusCode, String), CoreError> {
         let mut request = self
             .agent
             .post(url)
+            .config()
+            .timeout_global(Some(timeout))
+            .build()
             .header("content-type", "application/json");
         for (name, value) in headers {
             request = request.header(*name, *value);
