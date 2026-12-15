@@ -16,7 +16,8 @@ fn defaults_to_anthropic_with_its_model() {
     assert_eq!(config.provider, ProviderKind::Anthropic);
     assert_eq!(config.model, "claude-haiku-5-5");
     assert_eq!(config.base_url, DEFAULT_OPENAI_BASE_URL);
-    assert!(!config.hidden_from_capture);
+    // Hide whenever the platform can; on Linux that needs the GNOME extension.
+    assert!(config.hidden_from_capture);
     assert!(notes.is_empty());
 }
 

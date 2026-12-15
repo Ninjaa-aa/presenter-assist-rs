@@ -133,6 +133,11 @@ impl OverlayState {
         self.card_visible
     }
 
+    /// Whether the card can be seen: the window is shown and so is the card.
+    pub fn shown(&self) -> bool {
+        self.card_visible && self.window_visible
+    }
+
     pub fn held(&self) -> Option<&Jpeg> {
         self.held.as_ref()
     }
@@ -140,7 +145,7 @@ impl OverlayState {
     /// The line under the answer that says how the overlay behaves now.
     pub fn mode_text(&self) -> &'static str {
         if self.is_locked() {
-            "Hidden from capture: shortcuts only (Ctrl+Alt+Enter explains, Ctrl+Alt+T types)"
+            "Hidden from capture: shortcuts only (Ctrl+Alt+Enter explains, Ctrl+Alt+A types)"
         } else if self.typing.is_some() {
             "Typing: Enter sends, Esc closes"
         } else if self.interactive {
@@ -204,7 +209,7 @@ impl OverlayState {
                     Ok(jpeg) => {
                         self.held = Some(jpeg);
                         vec![Effect::Status(
-                            "Screen captured. Press Ctrl+Alt+T and type your question about it."
+                            "Screen captured. Press Ctrl+Alt+A and type your question about it."
                                 .into(),
                         )]
                     }

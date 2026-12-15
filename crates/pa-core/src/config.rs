@@ -25,7 +25,7 @@ impl RawConfig {
             model: Some(String::new()),
             api_key: Some(String::new()),
             base_url: Some(String::new()),
-            hidden_from_capture: Some(false),
+            hidden_from_capture: Some(true),
         }
     }
 }
@@ -111,6 +111,8 @@ pub struct Config {
     pub model: String,
     pub api_key: Option<Secret>,
     pub base_url: String,
+    /// Keep the overlay out of screen shares where the platform can: always
+    /// on Windows and macOS, and on GNOME when gnome-hide-from-capture runs.
     pub hidden_from_capture: bool,
 }
 
@@ -146,7 +148,7 @@ impl Config {
             model: non_empty(raw.model).unwrap_or_else(|| provider.default_model().to_owned()),
             api_key: file_key.or_else(|| env_key(provider)).map(Secret::new),
             base_url: non_empty(raw.base_url).unwrap_or_else(|| DEFAULT_OPENAI_BASE_URL.to_owned()),
-            hidden_from_capture: raw.hidden_from_capture.unwrap_or(false),
+            hidden_from_capture: raw.hidden_from_capture.unwrap_or(true),
         };
         (config, notes)
     }

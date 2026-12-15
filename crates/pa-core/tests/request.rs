@@ -1,6 +1,8 @@
 use std::sync::Mutex;
 
-use pa_core::prompt::{DEFAULT_QUESTION, SYSTEM_EXTRACT, SYSTEM_SCREEN, SYSTEM_TEXT_ONLY};
+use pa_core::prompt::{
+    DEFAULT_QUESTION, SYSTEM_EXTRACT, SYSTEM_QUESTION, SYSTEM_SCREEN, SYSTEM_TEXT_ONLY,
+};
 use pa_core::{
     CoreError, Jpeg, MAX_QUESTION_CHARS, ModelClient, ModelRequest, RequestKind, answer,
 };
@@ -49,7 +51,11 @@ fn each_kind_sends_its_prompt_and_picture() {
         (SYSTEM_SCREEN.into(), DEFAULT_QUESTION.into(), true)
     );
     assert_eq!(calls[1].0, SYSTEM_EXTRACT);
-    assert_eq!(calls[2], (SYSTEM_SCREEN.into(), "Why?".into(), true));
+    assert_eq!(
+        calls[2],
+        (SYSTEM_QUESTION.into(), "Why?".into(), true),
+        "a typed question gets a direct answer, not the talking points"
+    );
     assert_eq!(
         calls[3],
         (SYSTEM_SCREEN.into(), DEFAULT_QUESTION.into(), true)

@@ -25,6 +25,11 @@ impl Jpeg {
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
+
+    /// Whether `other` is this same picture (not just equal bytes).
+    pub fn same_as(&self, other: &Jpeg) -> bool {
+        Arc::ptr_eq(&self.bytes, &other.bytes)
+    }
 }
 
 impl std::fmt::Debug for Jpeg {

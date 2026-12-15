@@ -38,6 +38,9 @@ impl RequestKind {
         match self {
             Self::ExtractText => prompt::SYSTEM_EXTRACT,
             Self::AskOnly(_) => prompt::SYSTEM_TEXT_ONLY,
+            Self::AskAboutScreen(q) | Self::AskHeld(q) if !q.trim().is_empty() => {
+                prompt::SYSTEM_QUESTION
+            }
             _ => prompt::SYSTEM_SCREEN,
         }
     }
