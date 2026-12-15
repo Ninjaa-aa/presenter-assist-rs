@@ -22,6 +22,9 @@ const SCREENCAST: &str = "org.freedesktop.portal.ScreenCast";
 pub const RESTORE_WAIT: Duration = Duration::from_secs(2);
 /// How long to wait for the first frame of the stream.
 const FRAME_WAIT: Duration = Duration::from_secs(5);
+/// The most a capture with the saved choice may take, so a portal that
+/// stops answering can't leave the overlay busy for good.
+const CAPTURE_TIMEOUT: Duration = Duration::from_secs(15);
 
 const SOURCE_MONITOR: u32 = 1;
 const CURSOR_HIDDEN: u32 = 1;
@@ -46,7 +49,17 @@ impl ScreenCapture for PortalCapture {
         capture_with(|| {
             let token = self.store.restore_token().ok_or(CaptureError::NotSetUp)?;
             let _lock = self.store.lock_capture()?;
-            async_io::block_on(capture(&self.store, Some(&token), true))
+            async_io::block_on(future::or(
+                capture(&self.store, Some(&token), true),
+                async {
+                    async_io::Timer::after(CAPTURE_TIMEOUT).await;
+                    // Dropping the connection ends the portal session.
+                    Err(CaptureError::Backend(format!(
+                        "the screen-sharing portal did not answer within {} seconds",
+                        CAPTURE_TIMEOUT.as_secs()
+                    )))
+                },
+            ))
         })
     }
 }
@@ -59,13 +72,6 @@ pub fn setup(store: &Store) -> Result<String, CaptureError> {
         "Screen choice saved in {}. Captures will now show no dialog.",
         store.dir().display()
     ))
-}
-
-/// Takes one capture with the saved choice, to check it still works.
-pub fn check(store: &Store) -> Result<Jpeg, CaptureError> {
-    let token = store.restore_token().ok_or(CaptureError::NotSetUp)?;
-    let _lock = store.lock_capture()?;
-    async_io::block_on(capture(store, Some(&token), true))
 }
 
 /// Runs one portal session: create, select the monitor (restoring `token`),
