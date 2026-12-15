@@ -8,12 +8,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use futures_lite::{StreamExt, future};
-use pa_core::{Jpeg, MAX_CAPTURE_WIDTH, ScreenCapture};
+use pa_core::{Jpeg, ScreenCapture};
 use pa_store::Store;
 use zbus::zvariant::{ObjectPath, OwnedFd, OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, Proxy};
 
-use crate::{CaptureError, capture_with, pipewire};
+use crate::{CaptureError, pipewire};
 
 const DESTINATION: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
@@ -46,40 +46,40 @@ impl PortalCapture {
 
 impl ScreenCapture for PortalCapture {
     fn capture(&mut self) -> Result<Jpeg, pa_core::CoreError> {
-        capture_with(|| {
-            let token = self.store.restore_token().ok_or(CaptureError::NotSetUp)?;
-            let _lock = self.store.lock_capture()?;
-            async_io::block_on(future::or(
-                capture(&self.store, Some(&token), true),
-                async {
-                    async_io::Timer::after(CAPTURE_TIMEOUT).await;
-                    // Dropping the connection ends the portal session.
-                    Err(CaptureError::Backend(format!(
-                        "the screen-sharing portal did not answer within {} seconds",
-                        CAPTURE_TIMEOUT.as_secs()
-                    )))
-                },
-            ))
-        })
+        let token = self.store.restore_token().ok_or(CaptureError::NotSetUp)?;
+        let _lock = self.store.lock_capture().map_err(CaptureError::from)?;
+        Ok(async_io::block_on(future::or(
+            capture(&self.store, Some(&token)),
+            async {
+                async_io::Timer::after(CAPTURE_TIMEOUT).await;
+                // Dropping the connection ends the portal session.
+                Err(CaptureError::Backend(format!(
+                    "the screen-sharing portal did not answer within {} seconds",
+                    CAPTURE_TIMEOUT.as_secs()
+                )))
+            },
+        ))?)
     }
 }
 
 /// Shows GNOME's screen picker once and saves the choice.
 pub fn setup(store: &Store) -> Result<String, CaptureError> {
     let _lock = store.lock_capture()?;
-    async_io::block_on(capture(store, None, false))?;
+    async_io::block_on(capture(store, None))?;
     Ok(format!(
         "Screen choice saved in {}. Captures will now show no dialog.",
         store.dir().display()
     ))
 }
 
-/// Runs one portal session: create, select the monitor (restoring `token`),
-/// start, and grab a frame if `grab` is set. The session is always closed.
-async fn capture(store: &Store, token: Option<&str>, grab: bool) -> Result<Jpeg, CaptureError> {
+/// Runs one portal session: create, select the monitor, start, and save the
+/// new restore token. With a saved `token` it restores that choice and grabs
+/// a frame; without one GNOME shows its picker and nothing is grabbed. The
+/// session is always closed.
+async fn capture(store: &Store, token: Option<&str>) -> Result<Jpeg, CaptureError> {
     let portal = Portal::connect().await?;
     let session = portal.create_session().await?;
-    let result = run_session(&portal, &session, store, token, grab).await;
+    let result = run_session(&portal, &session, store, token).await;
     portal.close_session(&session).await;
     result
 }
@@ -89,7 +89,6 @@ async fn run_session(
     session: &OwnedObjectPath,
     store: &Store,
     token: Option<&str>,
-    grab: bool,
 ) -> Result<Jpeg, CaptureError> {
     let (handle, mut options) = Portal::options();
     options.insert("types", Value::from(SOURCE_MONITOR));
@@ -114,7 +113,9 @@ async fn run_session(
     {
         store.save_restore_token(&new_token)?;
     }
-    if !grab {
+    // The token is saved first: GNOME replaces the old one on every start,
+    // so a failed grab must not lose the screen choice.
+    if token.is_none() {
         return Ok(Jpeg::new(Vec::new(), 0, 0));
     }
     let node = first_stream_node(&results).ok_or(CaptureError::NoFrame)?;
@@ -127,7 +128,7 @@ async fn run_session(
         .await
         .map_err(backend)?;
     // This runs on the capture worker, so blocking here blocks nothing else.
-    pipewire::grab_jpeg(fd.into(), node, FRAME_WAIT, MAX_CAPTURE_WIDTH)
+    pipewire::grab_jpeg(fd.into(), node, FRAME_WAIT)
 }
 
 /// The PipeWire node id of the first stream in Start's results.

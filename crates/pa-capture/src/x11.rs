@@ -1,19 +1,19 @@
 //! Capture on X11 sessions: the root window, cropped to the primary monitor.
 
-use pa_core::{Jpeg, MAX_CAPTURE_WIDTH, ScreenCapture};
+use pa_core::{Jpeg, ScreenCapture};
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat};
 
+use crate::CaptureError;
 use crate::encode::{FrameRef, PixelFormat, encode_frame};
-use crate::{CaptureError, capture_with};
 
 #[derive(Debug)]
 pub struct X11Capture;
 
 impl ScreenCapture for X11Capture {
     fn capture(&mut self) -> Result<Jpeg, pa_core::CoreError> {
-        capture_with(grab)
+        Ok(grab()?)
     }
 }
 
@@ -46,7 +46,7 @@ fn grab() -> Result<Jpeg, CaptureError> {
         format: PixelFormat::Bgrx,
         data: &image.data,
     };
-    encode_frame(frame, MAX_CAPTURE_WIDTH)
+    encode_frame(frame)
 }
 
 /// The primary monitor's area, from RandR.

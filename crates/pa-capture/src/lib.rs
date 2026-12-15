@@ -17,7 +17,7 @@ pub mod portal;
 #[cfg(target_os = "linux")]
 mod x11;
 
-use pa_core::{CoreError, Jpeg, ScreenCapture};
+use pa_core::{CoreError, ScreenCapture};
 use pa_store::Store;
 use thiserror::Error;
 
@@ -73,11 +73,4 @@ pub fn for_session(store: Store, wayland: bool) -> Box<dyn ScreenCapture> {
         let _ = (store, wayland);
         Box::new(native::NativeCapture)
     }
-}
-
-/// Adapts a backend function to [`ScreenCapture`].
-pub(crate) fn capture_with(
-    f: impl FnOnce() -> Result<Jpeg, CaptureError>,
-) -> Result<Jpeg, CoreError> {
-    f().map_err(CoreError::from)
 }

@@ -19,17 +19,11 @@ type Outcome = Rc<RefCell<Option<Result<Jpeg, CaptureError>>>>;
 struct State {
     format: VideoInfoRaw,
     outcome: Outcome,
-    max_width: u32,
 }
 
 /// Connects to the PipeWire remote `fd`, takes the first frame of `node`
 /// with picture data, and encodes it. Gives up after `timeout`.
-pub fn grab_jpeg(
-    fd: OwnedFd,
-    node: u32,
-    timeout: Duration,
-    max_width: u32,
-) -> Result<Jpeg, CaptureError> {
+pub fn grab_jpeg(fd: OwnedFd, node: u32, timeout: Duration) -> Result<Jpeg, CaptureError> {
     pw::init();
     let pw_err = |e: pw::Error| CaptureError::Backend(format!("PipeWire: {e}"));
     let mainloop = pw::main_loop::MainLoopRc::new(None).map_err(pw_err)?;
@@ -50,7 +44,6 @@ pub fn grab_jpeg(
     let state = State {
         format: VideoInfoRaw::default(),
         outcome: outcome.clone(),
-        max_width,
     };
     let quit = mainloop.clone();
     let _listener = stream
@@ -102,7 +95,7 @@ pub fn grab_jpeg(
                 format,
                 data: bytes,
             };
-            *state.outcome.borrow_mut() = Some(encode_frame(frame, state.max_width));
+            *state.outcome.borrow_mut() = Some(encode_frame(frame));
             quit.quit();
         })
         .register()

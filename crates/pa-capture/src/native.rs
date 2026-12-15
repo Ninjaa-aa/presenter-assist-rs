@@ -1,17 +1,17 @@
 //! Capture on Windows and macOS: the primary monitor through xcap.
 
-use pa_core::{Jpeg, MAX_CAPTURE_WIDTH, ScreenCapture};
+use pa_core::{Jpeg, ScreenCapture};
 use xcap::Monitor;
 
+use crate::CaptureError;
 use crate::encode::{FrameRef, PixelFormat, encode_frame};
-use crate::{CaptureError, capture_with};
 
 #[derive(Debug)]
 pub struct NativeCapture;
 
 impl ScreenCapture for NativeCapture {
     fn capture(&mut self) -> Result<Jpeg, pa_core::CoreError> {
-        capture_with(grab)
+        Ok(grab()?)
     }
 }
 
@@ -37,5 +37,5 @@ fn grab() -> Result<Jpeg, CaptureError> {
         format: PixelFormat::Rgbx,
         data: image.as_raw(),
     };
-    encode_frame(frame, MAX_CAPTURE_WIDTH)
+    encode_frame(frame)
 }

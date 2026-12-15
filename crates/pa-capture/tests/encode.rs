@@ -2,7 +2,6 @@
 
 use pa_capture::encode::scaled_size;
 use pa_capture::{CaptureError, FrameRef, PixelFormat, encode_frame};
-use pa_core::MAX_CAPTURE_WIDTH;
 
 /// A frame filled with one colour, with `pad` bytes of stride padding.
 fn solid(
@@ -51,7 +50,7 @@ fn padded_bgrx_keeps_its_colour_and_size() {
         format: PixelFormat::Bgrx,
         data: &data,
     };
-    let jpeg = encode_frame(frame, MAX_CAPTURE_WIDTH).unwrap();
+    let jpeg = encode_frame(frame).unwrap();
     let (w, h, pixels) = decode(jpeg.bytes());
     assert_eq!((w, h), (640, 400));
     assert_eq!((jpeg.width, jpeg.height), (640, 400));
@@ -75,7 +74,7 @@ fn hidpi_frame_is_scaled_to_the_limit() {
         data: &data,
     };
     let started = std::time::Instant::now();
-    let jpeg = encode_frame(frame, MAX_CAPTURE_WIDTH).unwrap();
+    let jpeg = encode_frame(frame).unwrap();
     eprintln!("3072x1920 encoded in {:?}", started.elapsed());
     let (w, h, pixels) = decode(jpeg.bytes());
     assert_eq!((w, h), (1568, 980));
@@ -102,10 +101,7 @@ fn short_or_bad_frames_are_errors_not_panics() {
             data: &data,
         };
         assert!(
-            matches!(
-                encode_frame(frame, MAX_CAPTURE_WIDTH),
-                Err(CaptureError::BadFrame)
-            ),
+            matches!(encode_frame(frame), Err(CaptureError::BadFrame)),
             "{width}x{height}/{stride}"
         );
     }

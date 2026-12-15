@@ -2,7 +2,7 @@
 //! down to the width limit by area averaging, and write a JPEG.
 
 use jpeg_encoder::{ColorType, Encoder};
-use pa_core::{JPEG_QUALITY, Jpeg};
+use pa_core::{JPEG_QUALITY, Jpeg, MAX_CAPTURE_WIDTH};
 
 use crate::CaptureError;
 
@@ -25,8 +25,8 @@ pub struct FrameRef<'a> {
     pub data: &'a [u8],
 }
 
-/// Encodes `frame` as a JPEG at most `max_width` pixels wide.
-pub fn encode_frame(frame: FrameRef<'_>, max_width: u32) -> Result<Jpeg, CaptureError> {
+/// Encodes `frame` as a JPEG at most [`MAX_CAPTURE_WIDTH`] pixels wide.
+pub fn encode_frame(frame: FrameRef<'_>) -> Result<Jpeg, CaptureError> {
     let (width, height) = (frame.width as usize, frame.height as usize);
     let row_bytes = width.checked_mul(4).ok_or(CaptureError::BadFrame)?;
     let needed = frame
@@ -37,7 +37,7 @@ pub fn encode_frame(frame: FrameRef<'_>, max_width: u32) -> Result<Jpeg, Capture
     if width == 0 || height == 0 || frame.stride < row_bytes || frame.data.len() < needed {
         return Err(CaptureError::BadFrame);
     }
-    let (out_w, out_h) = scaled_size(frame.width, frame.height, max_width);
+    let (out_w, out_h) = scaled_size(frame.width, frame.height, MAX_CAPTURE_WIDTH);
     let rgb = scale_to_rgb(frame, out_w as usize, out_h as usize);
     let mut bytes = Vec::with_capacity(rgb.len() / 8);
     let to_u16 = |v: u32| u16::try_from(v).map_err(|_| CaptureError::BadFrame);

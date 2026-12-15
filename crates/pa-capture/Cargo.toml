@@ -13,9 +13,9 @@ pa-core.workspace = true
 pa-store.workspace = true
 jpeg-encoder = "0.6"
 thiserror.workspace = true
-serde.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+serde.workspace = true
 zbus = { version = "5", default-features = false, features = ["async-io"] }
 async-io = "2"
 futures-lite = "2"
