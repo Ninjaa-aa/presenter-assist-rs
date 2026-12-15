@@ -1,14 +1,13 @@
-use pa_core::overlay::{BUSY_NOTE, LOCKED_CLICK_NOTE, NO_PROMPT_NOTE};
+use pa_core::overlay::{BUSY_NOTE, LOCKED_CLICK_NOTE};
 use pa_core::{CoreError, Effect, Input, Jpeg, OverlayState, Platform, RequestKind};
 
 fn linux() -> Platform {
     Platform::default()
 }
 
-fn linux_hidden(private_prompt: bool) -> Platform {
+fn linux_hidden() -> Platform {
     Platform {
         hidden_by_desktop: true,
-        private_prompt,
         ..Platform::default()
     }
 }
@@ -44,7 +43,7 @@ fn start_modes() {
     assert!(s.is_interactive());
     assert_eq!(e, vec![Effect::SetClickThrough(false)]);
 
-    let (s, e) = OverlayState::new(linux_hidden(true));
+    let (s, e) = OverlayState::new(linux_hidden());
     assert!(!s.is_interactive() && s.is_locked());
     assert_eq!(e, vec![Effect::SetClickThrough(true)]);
 
@@ -59,7 +58,7 @@ fn explain_steps_aside_only_when_the_overlay_shows_in_captures() {
     let e = s.on(Input::Request(RequestKind::Explain));
     assert_eq!(starts(&e), vec![(RequestKind::Explain, None, true)]);
 
-    for platform in [linux_hidden(false), windows()] {
+    for platform in [linux_hidden(), windows()] {
         let (mut s, _) = OverlayState::new(platform);
         let e = s.on(Input::Request(RequestKind::Explain));
         assert_eq!(starts(&e), vec![(RequestKind::Explain, None, false)]);
@@ -95,7 +94,7 @@ fn only_one_request_at_a_time() {
 
 #[test]
 fn locked_overlay_never_takes_clicks_or_remaps_the_window() {
-    let (mut s, _) = OverlayState::new(linux_hidden(true));
+    let (mut s, _) = OverlayState::new(linux_hidden());
     assert_eq!(
         s.on(Input::ToggleClick),
         vec![Effect::Status(LOCKED_CLICK_NOTE.into())]
@@ -109,7 +108,7 @@ fn locked_overlay_never_takes_clicks_or_remaps_the_window() {
 
 #[test]
 fn locked_typing_uses_the_private_prompt_and_never_the_window() {
-    let (mut s, _) = OverlayState::new(linux_hidden(true));
+    let (mut s, _) = OverlayState::new(linux_hidden());
     let e = s.on(Input::OpenTyping { about_screen: true });
     assert_eq!(e, vec![Effect::PrivatePrompt]);
     let e = s.on(Input::Typed("What is this chart?".into()));
@@ -125,16 +124,6 @@ fn locked_typing_uses_the_private_prompt_and_never_the_window() {
             false
         )]
     );
-}
-
-#[test]
-fn locked_typing_without_the_extension_explains_why() {
-    let (mut s, _) = OverlayState::new(linux_hidden(false));
-    assert_eq!(
-        s.on(Input::OpenTyping { about_screen: true }),
-        vec![Effect::Status(NO_PROMPT_NOTE.into())]
-    );
-    assert!(!s.is_typing());
 }
 
 #[test]
@@ -189,7 +178,7 @@ fn typing_reopens_a_hidden_window_and_card() {
 
 #[test]
 fn hold_then_ask_uses_the_held_capture_once() {
-    let (mut s, _) = OverlayState::new(linux_hidden(true));
+    let (mut s, _) = OverlayState::new(linux_hidden());
     let e = s.on(Input::HoldCapture);
     assert!(e.contains(&Effect::Capture { step_aside: false }));
     s.on(Input::Captured(Ok(jpeg())));
@@ -268,7 +257,7 @@ fn typing_is_refused_while_busy_and_says_why() {
 #[test]
 fn a_question_typed_while_busy_is_not_lost_silently() {
     // The private prompt is already open when a shortcut starts a request.
-    let (mut s, _) = OverlayState::new(linux_hidden(true));
+    let (mut s, _) = OverlayState::new(linux_hidden());
     s.on(Input::OpenTyping { about_screen: true });
     assert_eq!(starts(&s.on(Input::Request(RequestKind::Explain))).len(), 1);
     let e = s.on(Input::Typed("Why?".into()));
@@ -312,7 +301,7 @@ fn a_request_closes_the_typing_box_before_stepping_aside() {
 
 #[test]
 fn the_private_prompt_stays_open_during_a_request() {
-    let (mut s, _) = OverlayState::new(linux_hidden(true));
+    let (mut s, _) = OverlayState::new(linux_hidden());
     s.on(Input::OpenTyping { about_screen: true });
     let e = s.on(Input::Request(RequestKind::Explain));
     assert!(!e.contains(&Effect::CloseTypingBox));

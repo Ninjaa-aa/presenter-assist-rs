@@ -179,8 +179,6 @@ fn platform(
     let platform = Platform {
         protects_window: !linux && excluded,
         hidden_by_desktop: hidden,
-        // The extension opens the prompt only for apps it hides.
-        private_prompt: hidden,
     };
     (platform, note)
 }
@@ -375,22 +373,22 @@ mod tests {
     #[test]
     fn linux_counts_as_hidden_only_when_the_extension_lists_the_app() {
         let (p, note) = platform(true, true, Extension::Hiding, false);
-        assert!(p.hidden_by_desktop && p.private_prompt && !p.protects_window);
+        assert!(p.hidden_by_desktop && !p.protects_window);
         assert_eq!(note, None);
 
         let (p, note) = platform(true, true, Extension::NotListed, false);
-        assert!(!p.hidden_by_desktop && !p.private_prompt);
+        assert!(!p.hidden_by_desktop);
         assert!(note.is_some_and(|n| n.contains("add presenter-assist")));
 
         let (p, note) = platform(true, true, Extension::Missing, false);
-        assert!(!p.hidden_by_desktop && !p.private_prompt);
+        assert!(!p.hidden_by_desktop);
         assert!(note.is_some_and(|n| n.contains("not running")));
     }
 
     #[test]
     fn hiding_turned_off_needs_no_note() {
         let (p, note) = platform(true, false, Extension::Hiding, false);
-        assert!(!p.hidden_by_desktop && !p.private_prompt);
+        assert!(!p.hidden_by_desktop);
         assert_eq!(note, None);
     }
 

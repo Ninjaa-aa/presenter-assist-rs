@@ -11,11 +11,9 @@ pub struct Platform {
     /// The window is left out of captures by the system (Windows, macOS).
     pub protects_window: bool,
     /// Linux: the overlay is hidden by gnome-hide-from-capture, so it must
-    /// never take clicks or focus.
+    /// never take clicks or focus. Typing then goes to the extension's
+    /// private prompt, which it offers to every app it hides.
     pub hidden_by_desktop: bool,
-    /// GNOME: the extension's private prompt can take typed text without
-    /// moving window focus.
-    pub private_prompt: bool,
 }
 
 /// Input from shortcuts, the card and the worker.
@@ -89,7 +87,6 @@ pub struct OverlayState {
 pub const LOCKED_CLICK_NOTE: &str =
     "Click mode stays off while the overlay is hidden from capture. Use the shortcuts.";
 pub const BUSY_NOTE: &str = "Still working on the last request. Ask again when its answer shows.";
-pub const NO_PROMPT_NOTE: &str = "Typing while hidden from capture needs the GNOME extension's private prompt. Update gnome-hide-from-capture, or turn hiddenFromCapture off.";
 
 impl OverlayState {
     /// The starting state and the effects that set the window up.
@@ -278,9 +275,6 @@ impl OverlayState {
         }
         if self.busy {
             return vec![Effect::Status(BUSY_NOTE.into())];
-        }
-        if self.is_locked() && !self.platform.private_prompt {
-            return vec![Effect::Status(NO_PROMPT_NOTE.into())];
         }
         self.typing = Some(Typing { about_screen });
         self.card_visible = true;
