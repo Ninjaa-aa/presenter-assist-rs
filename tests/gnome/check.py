@@ -136,6 +136,26 @@ def in_window_lists():
     }})()""")
 
 
+PRESENTED = "org.example.Presented"
+
+
+def set_presented_fullscreen(on):
+    shell_eval(f"""global.display.list_all_windows().find(w => w.get_wm_class() === '{PRESENTED}')
+        .{'make_fullscreen' if on else 'unmake_fullscreen'}()""")
+    wait_for("the presented window's fullscreen change", lambda: shell_eval(
+        f"global.display.list_all_windows().find(w => w.get_wm_class() === '{PRESENTED}').is_fullscreen()") is on)
+
+
+def overlay_above_presented():
+    """Whether the overlay is shown and stacked above the presented window."""
+    return shell_eval(f"""(() => {{
+        const actors = global.get_window_actors();
+        const at = c => actors.findIndex(a => a.meta_window.get_wm_class() === c);
+        const overlay = actors[at('{WM_CLASS}')];
+        return overlay.visible && at('{WM_CLASS}') > at('{PRESENTED}');
+    }})()""")
+
+
 def focus():
     return shell_eval("global.display.focus_window?.get_wm_class() ?? null")
 
@@ -286,7 +306,7 @@ def main(mode):
     presented = subprocess.Popen(["gjs", "-m", str(Path(__file__).with_name("presented-window.js"))])
     overlay = None
     try:
-        wait_for("the presented app to have focus", lambda: focus() == "org.example.Presented")
+        wait_for("the presented app to have focus", lambda: focus() == PRESENTED)
         time.sleep(0.5)
         baseline = capture()
 
@@ -295,14 +315,22 @@ def main(mode):
         time.sleep(1)
         state = overlay_state()
         check("the overlay is an XWayland window", state[4] is True, str(state))
+        app = shell_eval(f"""Shell.WindowTracker.get_default().get_window_app(
+            global.display.list_all_windows().find(w => w.get_wm_class() === '{WM_CLASS}'))?.get_id()""")
+        check("GNOME matches the overlay to presenter-assist.desktop", app == "presenter-assist.desktop", str(app))
         check("the overlay stays above other windows", state[0] is True, str(state))
         check("the overlay is out of the taskbar, Alt+Tab and the overview", state[1] is True, str(state))
-        check("showing the overlay took no focus", state[3] is False and focus() == "org.example.Presented",
+        check("showing the overlay took no focus", state[3] is False and focus() == PRESENTED,
               f"{state}, focus on {focus()}")
         lists = in_window_lists()
         check("the overlay is not in Alt+Tab's window list", lists[0] is False, str(lists))
         check("the overlay is not a running app in the dock or app switcher", lists[1] is False, str(lists))
         check("the overlay asks for no attention", lists[2] is False, str(lists))
+        set_presented_fullscreen(True)
+        time.sleep(0.5)
+        check("the overlay stays above a fullscreen window", overlay_above_presented())
+        check("a fullscreen window keeps its focus", focus() == PRESENTED, str(focus()))
+        set_presented_fullscreen(False)
         check("a second start exits and leaves one overlay",
               run_command(env).returncode == 0 and
               shell_eval(f"global.display.list_all_windows().filter(w => w.get_wm_class() === '{WM_CLASS}').length") == 1)
@@ -324,7 +352,7 @@ def main(mode):
         check("explain sends the screen with the explain prompt",
               image and "presenting" in system and "Explain" in question, question)
         time.sleep(1)
-        check("explaining took no focus", focus() == "org.example.Presented", str(focus()))
+        check("explaining took no focus", focus() == PRESENTED, str(focus()))
 
         count = len(MockModel.requests)
         run_command(env, "extract")
@@ -346,10 +374,10 @@ def main(mode):
         system, question, image = request_parts(next_request(count))
         check("a typed question goes with the screen", image and question == "what is this", question)
         if patched:
-            check("typing moved no focus", focus() == "org.example.Presented", str(focus()))
+            check("typing moved no focus", focus() == PRESENTED, str(focus()))
         else:
-            wait_for("the focus to come back", lambda: focus() == "org.example.Presented", 5)
-            check("the typing box gave the focus back", focus() == "org.example.Presented")
+            wait_for("the focus to come back", lambda: focus() == PRESENTED, 5)
+            check("the typing box gave the focus back", focus() == PRESENTED)
 
         count = len(MockModel.requests)
         run_command(env, "capture")
@@ -366,7 +394,7 @@ def main(mode):
         check("a question after capture goes with the held picture",
               image and question == "about the capture" and len(MockModel.requests) == count + 1, question)
         if not patched:
-            wait_for("the focus to come back", lambda: focus() == "org.example.Presented", 5)
+            wait_for("the focus to come back", lambda: focus() == PRESENTED, 5)
         lists = in_window_lists()
         check("after every mode the overlay is still out of the window lists and asks for no attention",
               lists == [False, False, False], str(lists))

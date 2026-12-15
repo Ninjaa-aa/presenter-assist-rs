@@ -74,6 +74,8 @@ main() {
     fi
     XDG_RUNTIME_DIR="$(mktemp -d)"
     export XDG_RUNTIME_DIR
+    # Installed the way users install it, so GNOME can match the window.
+    /src/scripts/install-linux.sh /src/target/release/presenter-assist > /dev/null
     if [[ "${mode}" == patched ]]; then
         mkdir -p -- "${EXT_DIR}"
         cp -r -- "/hfc/extension/${UUID}/." "${EXT_DIR}/"
