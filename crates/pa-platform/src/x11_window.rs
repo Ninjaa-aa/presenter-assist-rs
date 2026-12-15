@@ -90,20 +90,7 @@ impl X11Window {
     pub fn accept_focus(&self, accept: bool) -> Result<(), PlatformError> {
         self.set_input(accept)?;
         if accept {
-            let event = ClientMessageEvent::new(
-                32,
-                self.window,
-                self.atoms._NET_ACTIVE_WINDOW,
-                [SOURCE_PAGER, 0, 0, 0, 0],
-            );
-            self.conn
-                .send_event(
-                    false,
-                    self.root,
-                    EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
-                    event,
-                )
-                .map_err(err)?;
+            self.send_root(self.atoms._NET_ACTIVE_WINDOW, [SOURCE_PAGER, 0, 0, 0, 0])?;
         }
         self.conn.flush().map_err(err)
     }
