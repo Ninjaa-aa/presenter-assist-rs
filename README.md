@@ -162,3 +162,6 @@ and the research behind them in [docs/research/](docs/research/).
 ## Licence
 
 MIT OR Apache-2.0, at your option.
+
+This software is based in part on the work of the Independent JPEG Group
+(through the `jpeg-encoder` crate, whose licence asks for this notice).
