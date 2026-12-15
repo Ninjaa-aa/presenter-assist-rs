@@ -81,7 +81,7 @@ mod instance {
     use std::time::Duration;
 
     use pa_platform::Command;
-    use pa_platform::instance::{claim, send};
+    use pa_platform::instance::{claim, send, send_to_starting};
 
     #[test]
     fn one_instance_runs_and_receives_commands() {
@@ -131,6 +131,48 @@ mod instance {
         assert_eq!(
             rx.recv_timeout(Duration::from_secs(5)).unwrap(),
             Command::ToggleCard
+        );
+    }
+
+    #[test]
+    fn a_second_start_waits_for_the_first_to_listen() {
+        // The first start holds the lock a moment before its socket exists.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_path_buf();
+        let (tx, rx) = mpsc::channel();
+        let first = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            let instance = claim(&path).unwrap().unwrap();
+            instance.listen(move |c| tx.send(c).unwrap()).unwrap();
+            instance
+        });
+        assert!(send(dir.path(), Command::Show).is_err());
+        send_to_starting(dir.path(), Command::Show).unwrap();
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+            Command::Show
+        );
+        drop(first.join().unwrap());
+    }
+
+    #[test]
+    fn an_idle_connection_does_not_hold_up_commands() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = claim(dir.path()).unwrap().unwrap();
+        let (tx, rx) = mpsc::channel();
+        first.listen(move |c| tx.send(c).unwrap()).unwrap();
+        let _idle =
+            std::os::unix::net::UnixStream::connect(dir.path().join("instance.sock")).unwrap();
+        let sent = std::time::Instant::now();
+        send(dir.path(), Command::Explain).unwrap();
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+            Command::Explain
+        );
+        assert!(
+            sent.elapsed() < Duration::from_millis(500),
+            "{:?}",
+            sent.elapsed()
         );
     }
 

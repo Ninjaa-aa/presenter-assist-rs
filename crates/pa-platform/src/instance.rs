@@ -5,6 +5,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::Command;
 
@@ -14,6 +15,12 @@ const SOCKET: &str = "instance.sock";
 /// The longest line a command can take, with room to spare.
 #[cfg(unix)]
 const MAX_LINE: u64 = 64;
+/// How long a sender may take to write its line. Senders write at once.
+#[cfg(unix)]
+const READ_TIMEOUT: Duration = Duration::from_millis(200);
+/// How long a second start waits for the first one's socket.
+const STARTING_WAIT: Duration = Duration::from_secs(2);
+const RETRY: Duration = Duration::from_millis(50);
 
 /// The folder for the lock and the socket: `$XDG_RUNTIME_DIR/presenter-assist`
 /// on Linux when set, otherwise `fallback` (the config folder).
@@ -77,9 +84,15 @@ impl Instance {
         std::thread::Builder::new()
             .name("instance".into())
             .spawn(move || {
-                for stream in listener.incoming().flatten() {
+                for stream in listener.incoming() {
+                    // Errors such as running out of file descriptors last a
+                    // while; don't spin on them.
+                    let Ok(stream) = stream else {
+                        std::thread::sleep(RETRY);
+                        continue;
+                    };
                     let mut line = String::new();
-                    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(1)));
+                    let _ = stream.set_read_timeout(Some(READ_TIMEOUT));
                     let _ = BufReader::new(stream.take(MAX_LINE)).read_line(&mut line);
                     if let Some(command) = Command::parse(&line) {
                         on(command);
@@ -103,6 +116,25 @@ pub fn send(dir: &Path, command: Command) -> io::Result<()> {
     use std::io::Write;
     let mut stream = std::os::unix::net::UnixStream::connect(dir.join(SOCKET))?;
     stream.write_all(format!("{}\n", command.name()).as_bytes())
+}
+
+/// Sends `command` to an overlay that has just started: it holds the lock a
+/// moment before it listens, so this retries for a short while.
+pub fn send_to_starting(dir: &Path, command: Command) -> io::Result<()> {
+    let deadline = std::time::Instant::now() + STARTING_WAIT;
+    loop {
+        match send(dir, command) {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+                ) && std::time::Instant::now() < deadline =>
+            {
+                std::thread::sleep(RETRY);
+            }
+            other => return other,
+        }
+    }
 }
 
 /// Commands can't reach a running overlay on Windows; its shortcuts are
