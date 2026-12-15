@@ -1,0 +1,33 @@
+[package]
+name = "pa-platform"
+description = "Operating-system integration for Presenter Assist: window settings, global shortcuts, one running instance and the GNOME private prompt."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+raw-window-handle = "0.6"
+thiserror.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = { version = "0.13", default-features = false }
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+global-hotkey = "0.7"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

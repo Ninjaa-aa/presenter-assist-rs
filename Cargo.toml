@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/pa-core", "crates/pa-store", "crates/pa-providers", "crates/pa-capture"]
+members = ["crates/pa-core", "crates/pa-store", "crates/pa-providers", "crates/pa-capture", "crates/pa-platform"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,6 +15,7 @@ pa-core = { path = "crates/pa-core" }
 pa-store = { path = "crates/pa-store" }
 pa-providers = { path = "crates/pa-providers" }
 pa-capture = { path = "crates/pa-capture" }
+pa-platform = { path = "crates/pa-platform" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
