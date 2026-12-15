@@ -19,6 +19,8 @@ impl Http {
         let agent = Agent::config_builder()
             .timeout_global(Some(timeout))
             .http_status_as_error(false)
+            // A redirect would carry the key header to another address.
+            .max_redirects(0)
             .user_agent(concat!("presenter-assist/", env!("CARGO_PKG_VERSION")))
             .build()
             .into();

@@ -30,6 +30,21 @@ pub struct MockServer {
 impl MockServer {
     /// Answers one request with `status` and `reply`, after `delay`.
     pub fn start(status: u16, reply: &'static str, delay: Duration) -> Self {
+        Self::serve(status, "", reply, delay)
+    }
+
+    /// Answers one request with a redirect to `location`.
+    pub fn redirect(location: &str) -> Self {
+        Self::serve(
+            301,
+            &format!("location: {location}\r\n"),
+            "{}",
+            Duration::ZERO,
+        )
+    }
+
+    fn serve(status: u16, extra: &str, reply: &'static str, delay: Duration) -> Self {
+        let extra = extra.to_owned();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let (tx, rx) = mpsc::channel();
@@ -71,7 +86,7 @@ impl MockServer {
             let mut stream = stream;
             let _ = write!(
                 stream,
-                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
+                "HTTP/1.1 {status} X\r\n{extra}content-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
                 reply.len()
             );
         });

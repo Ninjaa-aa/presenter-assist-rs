@@ -17,6 +17,8 @@ vulnerability" on this repository, not in a public issue.
   memory.
 - **Plain HTTP** is refused for any provider except one on localhost, so a
   screenshot never crosses a network unencrypted.
+- **Redirects aren't followed**, so the key header can't be carried to
+  another address. A redirect shows as an error.
 
 ## API keys
 

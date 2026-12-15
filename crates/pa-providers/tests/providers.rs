@@ -194,6 +194,20 @@ fn error_bodies_become_messages() {
 }
 
 #[test]
+fn redirects_are_not_followed() {
+    // Following one would send the key header to wherever it points.
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let elsewhere = format!("http://{}/", closed.local_addr().unwrap());
+    drop(closed);
+    let server = MockServer::redirect(&elsewhere);
+    let client = Gemini::new(http(), &server.url, Secret::new("k"), "m".into());
+    assert_eq!(
+        ask(&client, None),
+        Err(CoreError::Http("301 Moved Permanently".into()))
+    );
+}
+
+#[test]
 fn a_slow_server_times_out() {
     let server = MockServer::start(200, "{}", Duration::from_secs(4));
     let client = Gemini::new(

@@ -7,6 +7,11 @@ Checked 15 December 2026.
   needs no async runtime. `reqwest` would bring Tokio for no gain here. One
   HTTP layer (`crates/pa-providers/src/http.rs`) sets the 45 s timeout and
   turns failures into readable messages for every provider.
+- **No redirects.** ureq 3 follows up to 10 by default, and on a 301, 302
+  or 303 it drops only `Authorization` and `Cookie`, so `x-api-key` and
+  `x-goog-api-key` would go along to the new address. The agent sets
+  `max_redirects(0)`, and a test checks a redirect is reported, not
+  followed.
 - **TLS crypto:** rustls uses `aws-lc-rs`, which needs a C compiler for the
   target. That is why the whole workspace can't be cross-linted for Windows
   and macOS from Linux; those builds run on their own CI runners.
