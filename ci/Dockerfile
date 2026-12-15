@@ -7,16 +7,14 @@ FROM ubuntu:26.04 AS build
 ARG DEBIAN_FRONTEND=noninteractive
 ARG RUST_VERSION=1.100.1
 
-RUN printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends \
+COPY apt-install.sh /usr/local/bin/apt-install
+RUN apt-install \
         build-essential ca-certificates clang curl git libclang-dev pkg-config \
         libpipewire-0.3-dev libspa-0.2-dev libdbus-1-dev \
         libx11-dev libx11-xcb-dev libxcb1-dev libxcb-randr0-dev libxcb-shape0-dev \
         libxcb-xfixes0-dev libxcb-shm0-dev libxkbcommon-dev libxkbcommon-x11-dev \
         libwayland-dev libegl1-mesa-dev libgl1-mesa-dev libxrandr-dev libxi-dev \
-        libxcursor-dev libgbm-dev \
-    && rm -rf /var/lib/apt/lists/*
+        libxcursor-dev libgbm-dev
 
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
@@ -38,15 +36,13 @@ FROM ubuntu:26.04 AS session
 
 ARG DEBIAN_FRONTEND=noninteractive
 
-RUN printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends \
+COPY apt-install.sh /usr/local/bin/apt-install
+RUN apt-install \
         ca-certificates dbus dbus-x11 gir1.2-gst-plugins-base-1.0 gir1.2-gstreamer-1.0 \
         gir1.2-gtk-4.0 gjs gnome-shell gstreamer1.0-pipewire gstreamer1.0-plugins-base \
         gstreamer1.0-plugins-good libegl1 libgl1-mesa-dri libpipewire-0.3-0 pipewire \
         libx11-6 libx11-xcb1 libxcursor1 libxi6 libxkbcommon-x11-0 libxrandr2 \
-        python3-gi wireplumber xdg-desktop-portal xdg-desktop-portal-gnome xwayland \
-    && rm -rf /var/lib/apt/lists/*
+        python3-gi wireplumber xdg-desktop-portal xdg-desktop-portal-gnome xwayland
 
 USER ubuntu
 WORKDIR /home/ubuntu
