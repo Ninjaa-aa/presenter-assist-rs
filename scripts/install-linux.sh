@@ -27,9 +27,11 @@ target="${bin_dir}/presenter-assist"
 case "${target}" in
     *[\"\`\$\\\|\&]*) echo "${0##*/}: can't name ${target} in a desktop file" >&2; exit 1 ;;
 esac
+# The desktop entry spec writes a literal % as %%.
+exec_path="${target//%/%%}"
 install -D -m 755 -- "${binary}" "${target}"
 mkdir -p -- "${app_dir}"
-sed "s|^Exec=.*|Exec=\"${target}\"|" "${root}/packaging/linux/presenter-assist.desktop" \
+sed "s|^Exec=.*|Exec=\"${exec_path}\"|" "${root}/packaging/linux/presenter-assist.desktop" \
     > "${app_dir}/presenter-assist.desktop"
 chmod 644 -- "${app_dir}/presenter-assist.desktop"
 echo "Installed ${bin_dir}/presenter-assist."

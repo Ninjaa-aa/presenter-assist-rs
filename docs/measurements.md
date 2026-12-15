@@ -46,9 +46,10 @@ command-to-request time can't be measured this way.
 | Idle memory, PSS | 59 MiB | 233 MiB |
 | Idle memory, RSS | 114 MiB | 555 MiB |
 | Processes | 1 | 6 |
-| Command to request, median | 321 ms | not measurable |
+| Command to request, median | 321 to 323 ms | not measurable |
 
-The Rust start time varied between sessions (77 ms in one, 99 ms in
+The command-to-request median was 321 ms in one run and 323 ms in the
+opt-level run below. The Rust start time varied between sessions (77 ms in one, 99 ms in
 another, single runs from 71 to 133 ms); the range is given rather than one
 figure.
 
