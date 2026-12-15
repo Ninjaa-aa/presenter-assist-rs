@@ -24,3 +24,29 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
         --component clippy,rustfmt \
     && chmod -R a+rwX /opt/rustup /opt/cargo \
     && rustc --version && cargo --version
+
+# Standard libraries for checking the Windows and macOS code from Linux
+# (cargo check only; those builds run on their own CI runners).
+RUN rustup target add x86_64-pc-windows-gnu aarch64-apple-darwin \
+    && chmod -R a+rwX /opt/rustup /opt/cargo
+
+# session: a headless GNOME Shell with XWayland, PipeWire and GStreamer, to
+# run the built overlay in GNOME for the tests in tests/gnome. With the
+# packages and extension of gnome-hide-from-capture mounted, it checks the
+# two projects together.
+FROM ubuntu:26.04 AS session
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+RUN printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates dbus dbus-x11 gir1.2-gst-plugins-base-1.0 gir1.2-gstreamer-1.0 \
+        gir1.2-gtk-4.0 gjs gnome-shell gstreamer1.0-pipewire gstreamer1.0-plugins-base \
+        gstreamer1.0-plugins-good libegl1 libgl1-mesa-dri libpipewire-0.3-0 pipewire \
+        libx11-6 libx11-xcb1 libxcursor1 libxi6 libxkbcommon-x11-0 libxrandr2 \
+        python3-gi wireplumber xdg-desktop-portal xdg-desktop-portal-gnome xwayland \
+    && rm -rf /var/lib/apt/lists/*
+
+USER ubuntu
+WORKDIR /home/ubuntu

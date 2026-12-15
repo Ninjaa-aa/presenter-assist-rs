@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build image
-        run: docker build -t pa-rs-build:26.04 ci/
+        run: docker build --target build -t pa-rs-build:26.04 ci/
       - name: Format
         run: scripts/cargo.sh fmt --all --check
       - name: Clippy
@@ -28,6 +28,12 @@ jobs:
         run: scripts/cargo.sh test --workspace --locked
       - name: Release build
         run: scripts/cargo.sh build --workspace --release --locked
+      - name: Build the GNOME session image
+        run: docker build --target session -t pa-rs-session:26.04 ci/
+      # The overlay in a headless GNOME Shell. Patched mode needs the
+      # packages of gnome-hide-from-capture and runs locally (see tests/gnome).
+      - name: GNOME session (stock)
+        run: tests/gnome/run.sh stock
 
   desktop:
     name: ${{ matrix.os }}
