@@ -2,12 +2,12 @@
 //! worker and the private prompt, and feeds their results back to it.
 
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, ViewportCommand};
 use pa_core::{Effect, Input, Jpeg, OverlayState, RequestKind};
-use pa_platform::{Command, OverlayWindow};
+use pa_platform::{Command, OverlayWindow, instance};
 
 use crate::card::{self, TypingBox};
 use crate::worker::{Event, Job, Worker};
@@ -49,6 +49,8 @@ pub struct OverlayApp {
     pending_effects: Vec<Effect>,
     /// The held capture's thumbnail, with the capture it was made from.
     thumbnail: Option<(Jpeg, egui::TextureHandle)>,
+    /// Keeps this the running instance for as long as the app lives.
+    _claim: instance::Instance,
 }
 
 pub struct Parts {
@@ -59,21 +61,23 @@ pub struct Parts {
     pub events: Receiver<Event>,
     pub window: Option<OverlayWindow>,
     pub prompt: Option<Prompt>,
+    /// The channel shortcuts and other starts reach the app through.
+    pub messages: (Sender<Message>, Receiver<Message>),
+    pub claim: instance::Instance,
 }
 
 impl OverlayApp {
-    /// Returns the app and a sender other threads use to reach it.
-    pub fn new(ctx: &egui::Context, parts: Parts) -> (Self, Sender<Message>) {
+    pub fn new(ctx: &egui::Context, parts: Parts) -> Self {
         card::style(ctx);
-        let (sender, messages) = channel();
-        let app = Self {
+        let (sender, messages) = parts.messages;
+        Self {
             overlay: parts.overlay,
             status: parts.status,
             typing: TypingBox::default(),
             worker: parts.worker,
             events: parts.events,
             messages,
-            sender: sender.clone(),
+            sender,
             window: parts.window,
             prompt: parts.prompt,
             pending: None,
@@ -82,8 +86,8 @@ impl OverlayApp {
             placed: false,
             pending_effects: parts.effects,
             thumbnail: None,
-        };
-        (app, sender)
+            _claim: parts.claim,
+        }
     }
 
     fn input(&mut self, ctx: &egui::Context, input: Input) {
@@ -92,21 +96,10 @@ impl OverlayApp {
     }
 
     fn command(&mut self, ctx: &egui::Context, command: Command) {
-        let input = match command {
-            Command::Explain => Input::Request(RequestKind::Explain),
-            Command::Extract => Input::Request(RequestKind::ExtractText),
-            Command::Capture => Input::HoldCapture,
-            Command::Ask => Input::OpenTyping { about_screen: true },
-            Command::AskOnly => Input::OpenTyping {
-                about_screen: false,
-            },
-            Command::ToggleClick => Input::ToggleClick,
-            Command::ToggleCard => Input::ToggleCard,
-            Command::Quit => Input::Quit,
-            Command::Show if self.overlay.shown() => return,
-            Command::Show => Input::ToggleCard,
-        };
-        self.input(ctx, input);
+        if command == Command::Show && self.overlay.shown() {
+            return;
+        }
+        self.input(ctx, input_for(command));
     }
 
     fn apply(&mut self, ctx: &egui::Context, effects: Vec<Effect>) {
@@ -233,22 +226,14 @@ impl OverlayApp {
         if !effects.is_empty() {
             self.apply(ctx, effects);
         }
-        if let Some((due, _)) = &self.pending {
-            if Instant::now() >= *due {
-                if let Some((_, job)) = self.pending.take() {
-                    self.worker.run(job);
-                }
-            } else {
-                ctx.request_repaint_after(due.saturating_duration_since(Instant::now()));
-            }
+        if due(ctx, self.pending.as_ref().map(|(at, _)| *at))
+            && let Some((_, job)) = self.pending.take()
+        {
+            self.worker.run(job);
         }
-        if let Some(due) = self.reshow_at {
-            if Instant::now() >= due {
-                self.reshow_at = None;
-                self.reshow(ctx);
-            } else {
-                ctx.request_repaint_after(due.saturating_duration_since(Instant::now()));
-            }
+        if due(ctx, self.reshow_at) {
+            self.reshow_at = None;
+            self.reshow(ctx);
         }
         while let Ok(event) = self.events.try_recv() {
             match event {
@@ -321,4 +306,35 @@ impl eframe::App for OverlayApp {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         [0.0; 4]
     }
+}
+
+/// What a shortcut, a forwarded command or a card button asks the overlay.
+pub fn input_for(command: Command) -> Input {
+    match command {
+        Command::Explain => Input::Request(RequestKind::Explain),
+        Command::Extract => Input::Request(RequestKind::ExtractText),
+        Command::Capture => Input::HoldCapture,
+        Command::Ask => Input::OpenTyping { about_screen: true },
+        Command::AskOnly => Input::OpenTyping {
+            about_screen: false,
+        },
+        Command::ToggleClick => Input::ToggleClick,
+        // A second start shows a hidden card.
+        Command::ToggleCard | Command::Show => Input::ToggleCard,
+        Command::Quit => Input::Quit,
+    }
+}
+
+/// Whether a timer set for `at` has run out; if it hasn't, asks for a repaint
+/// when it will.
+fn due(ctx: &egui::Context, at: Option<Instant>) -> bool {
+    let Some(at) = at else {
+        return false;
+    };
+    let left = at.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return true;
+    }
+    ctx.request_repaint_after(left);
+    false
 }

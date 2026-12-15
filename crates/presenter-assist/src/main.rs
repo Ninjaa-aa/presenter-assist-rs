@@ -304,7 +304,9 @@ fn run() -> Result {
             }
             let wake = ctx.clone();
             let (worker, events) = Worker::spawn(capture, model, move || wake.request_repaint())?;
-            let (app, sender) = OverlayApp::new(
+            let (sender, messages) = std::sync::mpsc::channel();
+            listen(&claim, sender.clone(), &ctx)?;
+            Ok(Box::new(OverlayApp::new(
                 &ctx,
                 Parts {
                     overlay,
@@ -314,11 +316,10 @@ fn run() -> Result {
                     events,
                     window,
                     prompt,
+                    messages: (sender, messages),
+                    claim,
                 },
-            );
-            listen(&claim, sender, &ctx)?;
-            // The claim must live as long as the app.
-            Ok(Box::new(Holder { app, _claim: claim }))
+            )))
         }),
     )
     .map_err(|e| e.to_string())
@@ -347,24 +348,6 @@ fn listen(
         std::mem::forget(hotkeys);
     }
     Ok(())
-}
-
-/// Keeps the instance claim alive with the app.
-struct Holder {
-    app: OverlayApp,
-    _claim: instance::Instance,
-}
-
-impl eframe::App for Holder {
-    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        self.app.logic(ctx, frame);
-    }
-    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        self.app.ui(ui, frame);
-    }
-    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
-        eframe::App::clear_color(&self.app, visuals)
-    }
 }
 
 #[cfg(test)]

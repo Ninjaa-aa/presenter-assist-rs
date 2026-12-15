@@ -1,8 +1,13 @@
 //! Draws the card: status or answer, the held capture, the typing box and,
 //! when the card takes clicks, its buttons. Returns what the presenter did.
 
+use std::sync::LazyLock;
+
 use eframe::egui::{self, Color32, CornerRadius, Key, Margin, RichText, ScrollArea, TextEdit};
-use pa_core::{Input, OverlayState, RequestKind};
+use pa_core::{Input, OverlayState};
+use pa_platform::Command;
+
+use crate::app::input_for;
 
 /// Card width in logical pixels; the window is this plus its margin.
 pub const WIDTH: f32 = 420.0;
@@ -56,21 +61,14 @@ pub fn show(
                     if let Some(texture) = thumbnail {
                         ui.add(egui::Image::new(texture).max_width(96.0).corner_radius(4));
                     }
-                    ui.label(
-                        RichText::new("Capture held. Ctrl+Alt+A asks about it; Esc drops it.")
-                            .small()
-                            .color(HELD),
-                    );
+                    ui.label(RichText::new(held_hint()).small().color(HELD));
                 });
             }
             if overlay.is_typing() && !overlay.is_locked() {
                 typing_box(ui, typing, &mut inputs);
             }
-            let reserve = if overlay.is_interactive() && !overlay.is_typing() {
-                40.0
-            } else {
-                0.0
-            };
+            let show_buttons = overlay.is_interactive() && !overlay.is_typing();
+            let reserve = if show_buttons { 40.0 } else { 0.0 };
             ScrollArea::vertical()
                 .max_height((ui.available_height() - reserve).max(60.0))
                 .auto_shrink([false, true])
@@ -80,7 +78,7 @@ pub fn show(
                             .selectable(overlay.is_interactive()),
                     )
                 });
-            if overlay.is_interactive() && !overlay.is_typing() {
+            if show_buttons {
                 buttons(ui, overlay, &mut inputs);
             }
         });
@@ -105,26 +103,34 @@ fn typing_box(ui: &mut egui::Ui, typing: &mut TypingBox, inputs: &mut Vec<Input>
     }
 }
 
+/// The card's buttons, in order, with the command each one sends.
+const BUTTONS: [(&str, Command); 5] = [
+    ("Explain", Command::Explain),
+    ("Ask", Command::Ask),
+    ("Capture", Command::Capture),
+    ("Extract text", Command::Extract),
+    ("Ask without screen", Command::AskOnly),
+];
+
 fn buttons(ui: &mut egui::Ui, overlay: &OverlayState, inputs: &mut Vec<Input>) {
     ui.add_enabled_ui(!overlay.is_busy(), |ui| {
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Explain").clicked() {
-                inputs.push(Input::Request(RequestKind::Explain));
-            }
-            if ui.button("Ask").clicked() {
-                inputs.push(Input::OpenTyping { about_screen: true });
-            }
-            if ui.button("Capture").clicked() {
-                inputs.push(Input::HoldCapture);
-            }
-            if ui.button("Extract text").clicked() {
-                inputs.push(Input::Request(RequestKind::ExtractText));
-            }
-            if ui.button("Ask without screen").clicked() {
-                inputs.push(Input::OpenTyping {
-                    about_screen: false,
-                });
+            for (label, command) in BUTTONS {
+                if ui.button(label).clicked() {
+                    inputs.push(input_for(command));
+                }
             }
         });
     });
+}
+
+/// The hint under a held capture, built once from the Ask shortcut.
+fn held_hint() -> &'static str {
+    static HINT: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            "Capture held. {} asks about it; Esc drops it.",
+            Command::Ask.key().unwrap_or_default()
+        )
+    });
+    &HINT
 }
