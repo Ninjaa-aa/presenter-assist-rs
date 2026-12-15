@@ -67,22 +67,16 @@ impl Store {
         if let Err(e) = self.ensure_config(&path, &mut notes) {
             notes.push(format!("Config problem ({}): {e}", path.display()));
         }
-        let raw = match fs::read_to_string(&path) {
-            Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
+        let raw = fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|text| serde_json::from_str(&text).map_err(|e| e.to_string()))
+            .unwrap_or_else(|e| {
                 notes.push(format!(
                     "Config problem ({}): {e}. Using defaults.",
                     path.display()
                 ));
                 RawConfig::default()
-            }),
-            Err(e) => {
-                notes.push(format!(
-                    "Config problem ({}): {e}. Using defaults.",
-                    path.display()
-                ));
-                RawConfig::default()
-            }
-        };
+            });
         LoadedConfig { raw, notes, path }
     }
 

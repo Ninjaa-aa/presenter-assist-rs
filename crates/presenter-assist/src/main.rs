@@ -250,7 +250,9 @@ fn run() -> Result {
     }
 
     let loaded = store.load_config();
-    let (config, mut notes) = Config::resolve(loaded.raw, |name| std::env::var(name).ok());
+    let mut notes = loaded.notes;
+    let (config, resolve_notes) = Config::resolve(loaded.raw, |name| std::env::var(name).ok());
+    notes.extend(resolve_notes);
     let wants_hidden = config.hidden_from_capture;
     let (extension, prompt) = extension();
     let model = pa_providers::client_for(&config);
