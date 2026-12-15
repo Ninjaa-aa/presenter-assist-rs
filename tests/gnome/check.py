@@ -106,8 +106,6 @@ def request_parts(request):
     messages = request["body"]["messages"]
     system = messages[0]["content"]
     content = messages[-1]["content"]
-    if isinstance(content, str):
-        return system, content, False
     text = next(p["text"] for p in content if p["type"] == "text")
     image = any(p["type"] == "image_url" and p["image_url"]["url"].startswith("data:image/jpeg;base64,")
                 for p in content)
@@ -260,6 +258,21 @@ def differing(frame, baseline):
     return sum(1 for i in samples if max(abs(a[i + c] - b[i + c]) for c in range(3)) > 40) / len(samples)
 
 
+def check_cast(name, frame, baseline, absent):
+    """Checks the cast matches the bare desktop (`absent`) or clearly doesn't."""
+    share = differing(frame, baseline)
+    check(name, share < 0.005 if absent else share > 0.01, f"{share:.3f} differ")
+
+
+def wait_for_typing(patched):
+    """Waits for where typed text goes: the extension's prompt, or the card."""
+    if patched:
+        wait_for("the private prompt", lambda: shell_eval(PROMPT_OPEN))
+    else:
+        wait_for("the typing box to take focus", lambda: focus() == WM_CLASS)
+    time.sleep(0.5)
+
+
 KEY_TAB = 0xFF09
 KEY_SPACE = 0x20
 
@@ -341,12 +354,10 @@ def main(mode):
         frame = capture()
         if patched:
             check("the overlay is capture excluded", state[2] == HIDDEN, str(state))
-            check("the overlay is absent from the cast", differing(frame, baseline) < 0.005,
-                  f"{differing(frame, baseline):.3f} differ")
+            check_cast("the overlay is absent from the cast", frame, baseline, absent=True)
             check("clicks pass through the overlay", not overlay_takes_pointer())
         else:
-            check("unhidden, the overlay shows in the cast", differing(frame, baseline) > 0.01,
-                  f"{differing(frame, baseline):.3f} differ")
+            check_cast("unhidden, the overlay shows in the cast", frame, baseline, absent=False)
             check("unhidden, the card takes clicks", overlay_takes_pointer())
 
         count = len(MockModel.requests)
@@ -364,15 +375,9 @@ def main(mode):
 
         count = len(MockModel.requests)
         run_command(env, "ask")
+        wait_for_typing(patched)
         if patched:
-            wait_for("the private prompt", lambda: shell_eval(PROMPT_OPEN))
-            time.sleep(0.5)
-            frame = capture()
-            check("the prompt is absent from the cast", differing(frame, baseline) < 0.005,
-                  f"{differing(frame, baseline):.3f} differ")
-        else:
-            wait_for("the typing box to take focus", lambda: focus() == WM_CLASS)
-            time.sleep(0.5)
+            check_cast("the prompt is absent from the cast", capture(), baseline, absent=True)
         type_text("what is this")
         system, question, image = request_parts(next_request(count))
         check("a typed question goes with the screen", image and question == "what is this", question)
@@ -387,11 +392,7 @@ def main(mode):
         time.sleep(1.5)
         check("capturing alone sends nothing", len(MockModel.requests) == count)
         run_command(env, "ask")
-        if patched:
-            wait_for("the private prompt", lambda: shell_eval(PROMPT_OPEN))
-        else:
-            wait_for("the typing box to take focus", lambda: focus() == WM_CLASS)
-        time.sleep(0.5)
+        wait_for_typing(patched)
         type_text("about the capture")
         system, question, image = request_parts(next_request(count))
         check("a question after capture goes with the held picture",
@@ -406,11 +407,7 @@ def main(mode):
 
         count = len(MockModel.requests)
         run_command(env, "ask-only")
-        if patched:
-            wait_for("the private prompt", lambda: shell_eval(PROMPT_OPEN))
-        else:
-            wait_for("the typing box to take focus", lambda: focus() == WM_CLASS)
-        time.sleep(0.5)
+        wait_for_typing(patched)
         type_text("no screen")
         system, question, image = request_parts(next_request(count))
         check("ask-only sends no picture", not image and question == "no screen", question)
@@ -435,8 +432,7 @@ def main(mode):
             state = overlay_state()
             frame = capture()
             check("not on the extension's list, the overlay is not excluded", state[2] != HIDDEN, str(state))
-            check("not on the extension's list, the overlay shows in the cast",
-                  differing(frame, baseline) > 0.01, f"{differing(frame, baseline):.3f} differ")
+            check_cast("not on the extension's list, the overlay shows in the cast", frame, baseline, absent=False)
             run_command(env, "ask")
             wait_for("the card's typing box to take focus", lambda: focus() == WM_CLASS)
             check("not on the extension's list, typing uses the card", not shell_eval(PROMPT_OPEN))
