@@ -19,6 +19,10 @@ pub use openai::OpenAi;
 pub const TIMEOUT: Duration = Duration::from_secs(45);
 /// The longest answer asked for, in tokens.
 pub const MAX_TOKENS: u32 = 600;
+/// Anthropic's limit also covers thinking, which current Claude models do
+/// by default, so it leaves room for that before the answer. The prompts
+/// keep answers short, and only the tokens used are billed.
+pub const ANTHROPIC_MAX_TOKENS: u32 = 4096;
 
 pub const ANTHROPIC_URL: &str = "https://api.anthropic.com";
 pub const GEMINI_URL: &str = "https://generativelanguage.googleapis.com";

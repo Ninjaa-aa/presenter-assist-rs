@@ -47,7 +47,7 @@ fn anthropic_request_and_answer() {
         r.body,
         json!({
             "model": "claude-haiku-5-5",
-            "max_tokens": 600,
+            "max_tokens": 4096,
             "system": SYSTEM,
             "messages": [{"role": "user", "content": [
                 {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "AQID"}},

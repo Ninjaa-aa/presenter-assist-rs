@@ -1,7 +1,7 @@
 use pa_core::{CoreError, ModelClient, ModelRequest, Secret};
 use serde_json::{Value, json};
 
-use crate::{EMPTY_REPLY, Http, MAX_TOKENS, base64};
+use crate::{ANTHROPIC_MAX_TOKENS, EMPTY_REPLY, Http, base64};
 
 /// The Anthropic Messages API.
 #[derive(Debug)]
@@ -35,7 +35,7 @@ impl ModelClient for Anthropic {
         content.push(json!({"type": "text", "text": request.question}));
         let body = json!({
             "model": self.model,
-            "max_tokens": MAX_TOKENS,
+            "max_tokens": ANTHROPIC_MAX_TOKENS,
             "system": request.system,
             "messages": [{"role": "user", "content": content}],
         });

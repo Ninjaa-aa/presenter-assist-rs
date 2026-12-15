@@ -15,6 +15,14 @@ Checked 15 December 2026.
   URL in an `image_url` part. Plain `http` is refused except to localhost,
   so a screenshot never crosses a network unencrypted.
 - A 1568 px JPEG at quality 80 is well under every limit above.
+- **Thinking and the token limit:** current Claude models, Haiku 5.5
+  included, think by default, and thinking counts toward `max_tokens`
+  (Claude API skill reference, checked 15 December 2026). The Anthropic
+  request asks for up to 4096 tokens instead of 600, so a long think
+  can't crowd out the answer. Turning thinking off isn't an option for
+  every model (Opus 5.5 rejects it), so the request leaves it at the
+  model's default. Not run against the real Anthropic API: no key was
+  available.
 - **Tested:** each provider's exact request and real response shapes,
   including errors, against a local server (`crates/pa-providers/tests`).
   Real Gemini answers in all five modes through
