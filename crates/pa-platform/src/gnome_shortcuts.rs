@@ -16,9 +16,12 @@ fn path(command: Command) -> String {
     format!("{BASE}{PREFIX}{}/", command.name())
 }
 
-fn ours(path: &str) -> bool {
-    path.strip_prefix(BASE)
-        .is_some_and(|rest| rest.starts_with(PREFIX))
+/// Whether a custom-shortcut path is one [`install`] writes. Only exact
+/// paths count: other apps' entries may start with the same name.
+pub fn is_ours(path: &str) -> bool {
+    Command::SHORTCUTS
+        .iter()
+        .any(|(command, _)| self::path(*command) == path)
 }
 
 /// Adds or updates the shortcuts in [`Command::SHORTCUTS`], all running
@@ -30,7 +33,7 @@ pub fn install(exe: &Path) -> Result<Vec<String>, PlatformError> {
     let exe = exe
         .to_str()
         .ok_or_else(|| PlatformError::new("shortcut", "the program's path is not valid UTF-8"))?;
-    let mut list: Vec<String> = current.into_iter().filter(|p| !ours(p)).collect();
+    let mut list: Vec<String> = current.into_iter().filter(|p| !is_ours(p)).collect();
     let mut clashes = Vec::new();
     for (command, binding) in Command::SHORTCUTS {
         let at = path(command);
@@ -57,11 +60,11 @@ pub fn install(exe: &Path) -> Result<Vec<String>, PlatformError> {
 /// Removes every shortcut [`install`] added.
 pub fn remove() -> Result<(), PlatformError> {
     let current = read_list()?;
-    let kept: Vec<String> = current.iter().filter(|p| !ours(p)).cloned().collect();
+    let kept: Vec<String> = current.iter().filter(|p| !is_ours(p)).cloned().collect();
     if kept.len() != current.len() {
         gsettings(&["set", SCHEMA, "custom-keybindings", &format_strv(&kept)])?;
     }
-    for path in current.iter().filter(|p| ours(p)) {
+    for path in current.iter().filter(|p| is_ours(p)) {
         let schema = format!("{SCHEMA}.custom-keybinding:{path}");
         for key in ["name", "command", "binding"] {
             gsettings(&["reset", &schema, key])?;
@@ -78,7 +81,7 @@ fn read_list() -> Result<Vec<String>, PlatformError> {
 /// Bindings used by custom shortcuts that are not ours.
 fn taken_bindings(list: &[String]) -> Result<Vec<String>, PlatformError> {
     let mut taken = Vec::new();
-    for path in list.iter().filter(|p| !ours(p)) {
+    for path in list.iter().filter(|p| !is_ours(p)) {
         let schema = format!("{SCHEMA}.custom-keybinding:{path}");
         if let Some([binding]) = parse_strv(&format!(
             "[{}]",

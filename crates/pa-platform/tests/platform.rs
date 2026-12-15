@@ -39,7 +39,7 @@ fn bindings_convert_for_global_hotkey() {
 
 #[cfg(target_os = "linux")]
 mod gnome {
-    use pa_platform::gnome_shortcuts::{format_strv, parse_strv, quote, shell_quote};
+    use pa_platform::gnome_shortcuts::{format_strv, is_ours, parse_strv, quote, shell_quote};
 
     #[test]
     fn reads_what_gsettings_prints() {
@@ -63,6 +63,17 @@ mod gnome {
         assert_eq!(parse_strv(&format_strv(&items)), Some(items));
         assert_eq!(format_strv(&[]), "@as []");
         assert_eq!(quote("a'b"), r"'a\'b'");
+    }
+
+    #[test]
+    fn only_our_own_shortcuts_count_as_ours() {
+        let base = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/";
+        assert!(is_ours(&format!("{base}presenter-assist-explain/")));
+        assert!(is_ours(&format!("{base}presenter-assist-ask-only/")));
+        // Another app whose entry merely starts with the same name.
+        assert!(!is_ours(&format!("{base}presenter-assist-mobile/")));
+        assert!(!is_ours(&format!("{base}flameshot/")));
+        assert!(!is_ours("/elsewhere/presenter-assist-explain/"));
     }
 
     #[test]
