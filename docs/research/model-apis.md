@@ -30,5 +30,10 @@ Checked 15 December 2026.
   question in 1.7 s, ask without the screen in 1.0 s. One extract attempt
   got Gemini's temporary "high demand" error, shown to the user as is; the
   retry worked.
+- **Busy models:** on the laptop, Gemini answered about one request in
+  five with 503 "This model is currently experiencing high demand"; the
+  same request worked a moment later. A 503, or Anthropic's 529
+  ("overloaded"), is now retried once after a second before the error
+  shows. Other errors are not retried.
 - **Prompts:** typed questions first used the explain prompt and got
   talking points instead of an answer; they now have their own prompt.

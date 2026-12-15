@@ -21,6 +21,8 @@ First Rust version, replacing the Electron app.
   `sharingType = .none`, which ScreenCaptureKit ignores since macOS 15.
 - Providers: Anthropic, Gemini and OpenAI-compatible servers. Redirects
   aren't followed, so API keys stay with the configured address.
+  A model that is busy for the moment (503, or Anthropic's 529) is asked
+  once more before the error shows.
 - `scripts/install-linux.sh` installs into `~/.local` without sudo.
 - 8.3 MB binary; in the same test session it shows its window in under
   100 ms and idles at 59 MiB, against Electron's 266 ms and 233 MiB.

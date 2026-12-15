@@ -207,6 +207,63 @@ fn redirects_are_not_followed() {
     );
 }
 
+const BUSY: &str = r#"{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}"#;
+
+#[test]
+fn a_busy_model_is_asked_once_more() {
+    let server = MockServer::sequence(&[
+        (503, BUSY),
+        (
+            200,
+            r#"{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}"#,
+        ),
+    ]);
+    let client = Gemini::new(http(), &server.url, Secret::new("k"), "m".into());
+    assert_eq!(ask(&client, None).unwrap(), "ok");
+    assert_eq!(
+        server.request().body,
+        server.request().body,
+        "the same request twice"
+    );
+
+    // Anthropic says "overloaded" with 529.
+    let server = MockServer::sequence(&[
+        (
+            529,
+            r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#,
+        ),
+        (
+            200,
+            r#"{"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn"}"#,
+        ),
+    ]);
+    let client = Anthropic::new(http(), &server.url, Secret::new("k"), "m".into());
+    assert_eq!(ask(&client, None).unwrap(), "ok");
+}
+
+#[test]
+fn a_model_that_stays_busy_says_so() {
+    let server = MockServer::sequence(&[(503, BUSY), (503, BUSY)]);
+    let client = Gemini::new(http(), &server.url, Secret::new("k"), "m".into());
+    assert_eq!(
+        ask(&client, None),
+        Err(CoreError::Http(
+            "This model is currently experiencing high demand.".into()
+        ))
+    );
+}
+
+#[test]
+fn other_errors_are_not_retried() {
+    // The server answers once; a retry would find nothing listening.
+    let server = MockServer::start(400, r#"{"error":"bad request"}"#, Duration::ZERO);
+    let client = Gemini::new(http(), &server.url, Secret::new("k"), "m".into());
+    assert_eq!(
+        ask(&client, None),
+        Err(CoreError::Http("bad request".into()))
+    );
+}
+
 #[test]
 fn a_slow_server_times_out() {
     let server = MockServer::start(200, "{}", Duration::from_secs(4));

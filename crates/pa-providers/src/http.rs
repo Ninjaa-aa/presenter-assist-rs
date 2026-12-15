@@ -7,6 +7,12 @@ use pa_core::CoreError;
 use serde_json::Value;
 use ureq::Agent;
 
+/// Statuses that mean the model is busy for the moment: Gemini and most
+/// servers send 503, Anthropic sends 529 ("overloaded").
+const BUSY: [u16; 2] = [503, 529];
+/// How long to wait before asking a busy model once more.
+const BUSY_RETRY: Duration = Duration::from_secs(1);
+
 /// Sends JSON requests with a fixed timeout.
 #[derive(Debug, Clone)]
 pub struct Http {
@@ -28,25 +34,20 @@ impl Http {
     }
 
     /// POSTs `body` to `url` with `headers` and returns the JSON response.
+    /// A model that is busy for the moment (503, or Anthropic's 529) is
+    /// asked once more after a second.
     pub fn post_json(
         &self,
         url: &str,
         headers: &[(&str, &str)],
         body: &Value,
     ) -> Result<Value, CoreError> {
-        let mut request = self
-            .agent
-            .post(url)
-            .header("content-type", "application/json");
-        for (name, value) in headers {
-            request = request.header(*name, *value);
+        let body = body.to_string();
+        let (mut status, mut text) = self.send(url, headers, &body)?;
+        if BUSY.contains(&status.as_u16()) {
+            std::thread::sleep(BUSY_RETRY);
+            (status, text) = self.send(url, headers, &body)?;
         }
-        let mut response = request.send(body.to_string()).map_err(|e| self.error(e))?;
-        let status = response.status();
-        let text = response
-            .body_mut()
-            .read_to_string()
-            .map_err(|e| self.error(e))?;
         let json: Option<Value> = serde_json::from_str(&text).ok();
         if !status.is_success() {
             let message = json.as_ref().and_then(error_message).unwrap_or_else(|| {
@@ -65,6 +66,27 @@ impl Http {
                 "The server sent a reply that is not JSON ({status})."
             ))
         })
+    }
+
+    fn send(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> Result<(ureq::http::StatusCode, String), CoreError> {
+        let mut request = self
+            .agent
+            .post(url)
+            .header("content-type", "application/json");
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let mut response = request.send(body).map_err(|e| self.error(e))?;
+        let text = response
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| self.error(e))?;
+        Ok((response.status(), text))
     }
 
     fn error(&self, e: ureq::Error) -> CoreError {
