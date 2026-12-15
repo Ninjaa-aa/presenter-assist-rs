@@ -398,6 +398,8 @@ def main(mode):
               image and question == "about the capture" and len(MockModel.requests) == count + 1, question)
         if not patched:
             wait_for("the focus to come back", lambda: focus() == PRESENTED, 5)
+        # Handing the keyboard back unmaps the overlay for a moment.
+        wait_for("the overlay to show again", lambda: overlay_state() is not None, 5)
         lists = in_window_lists()
         check("after every mode the overlay is still out of the window lists and asks for no attention",
               lists == [False, False, False], str(lists))
