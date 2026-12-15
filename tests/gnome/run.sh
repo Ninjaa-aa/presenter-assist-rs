@@ -10,6 +10,9 @@
 #
 # Needs the release binary (scripts/cargo.sh build --release) and the
 # session image (docker build --target session -t pa-rs-session:26.04 ci/).
+#
+# PA_CHECK names another script in this folder to run in the session, such
+# as measure.py; PA_MEASURE_CMD is passed on to it.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -34,7 +37,7 @@ case "${mode}" in
     *) die "usage: ${0##*/} stock|patched" ;;
 esac
 
-docker run --rm --user root "${mounts[@]}" --env PA_CHECK="${PA_CHECK:-}" "${image}" bash -c "set -euo pipefail; ${install}
+docker run --rm --user root "${mounts[@]}" --env PA_CHECK="${PA_CHECK:-}" --env PA_MEASURE_CMD="${PA_MEASURE_CMD:-}" "${image}" bash -c "set -euo pipefail; ${install}
     # GNOME Shell needs a system bus; without logind's seats folder it uses
     # its stand-in login manager.
     mkdir -p /run/dbus && dbus-daemon --system --fork

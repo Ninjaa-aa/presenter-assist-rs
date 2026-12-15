@@ -36,4 +36,6 @@ lto = "fat"
 codegen-units = 1
 strip = true
 panic = "abort"
-opt-level = 3
+# Measured against 3 and "z" in docs/measurements.md: a third smaller than 3,
+# with the same startup and memory.
+opt-level = "s"

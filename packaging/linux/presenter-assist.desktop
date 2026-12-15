@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Presenter Assist
+Comment=A private overlay that explains your screen while you present
+Exec=presenter-assist
+Icon=video-display
+Terminal=false
+Categories=Utility;
+StartupWMClass=presenter-assist
