@@ -1,0 +1,21 @@
+[package]
+name = "presenter-assist"
+description = "A private overlay for presentations: explains the screen, answers typed questions and pulls text off the screen."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pa-core.workspace = true
+pa-store.workspace = true
+pa-providers.workspace = true
+pa-capture.workspace = true
+pa-platform.workspace = true
+jpeg-decoder = { version = "0.3", default-features = false }
+eframe = { version = "0.38.0", default-features = false, features = ["glow", "x11", "default_fonts"] }
+
+[lints]
+workspace = true
