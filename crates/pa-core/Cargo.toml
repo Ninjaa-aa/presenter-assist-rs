@@ -1,0 +1,19 @@
+[package]
+name = "pa-core"
+description = "Business rules of Presenter Assist: config, request kinds, overlay state and the request flow. No I/O."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
